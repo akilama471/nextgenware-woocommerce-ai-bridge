@@ -78,12 +78,13 @@ final class Activator {
 	 */
 	public static function get_default_settings(): array {
 		return array(
-			'webmcp_enabled'        => false,
-			'mcp_enabled'           => false,
-			'rate_limit_per_minute' => 60,
-			'audit_logging_enabled' => true,
-			'require_order_confirm' => true,
-			'delete_data_uninstall' => false,
+			'webmcp_enabled'           => false,
+			'mcp_enabled'              => false,
+			'mcp_allow_public_catalog' => false,
+			'rate_limit_per_minute'    => 60,
+			'audit_logging_enabled'    => true,
+			'require_order_confirm'    => true,
+			'delete_data_uninstall'    => false,
 		);
 	}
 }

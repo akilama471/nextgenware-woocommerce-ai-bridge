@@ -34,6 +34,9 @@ final class SettingsSanitizer {
 		if ( array_key_exists( 'mcp_enabled', $input ) ) {
 			$merged['mcp_enabled'] = ! empty( $input['mcp_enabled'] );
 		}
+		if ( array_key_exists( 'mcp_allow_public_catalog', $input ) ) {
+			$merged['mcp_allow_public_catalog'] = ! empty( $input['mcp_allow_public_catalog'] );
+		}
 		if ( array_key_exists( 'audit_logging_enabled', $input ) ) {
 			$merged['audit_logging_enabled'] = ! empty( $input['audit_logging_enabled'] );
 		}

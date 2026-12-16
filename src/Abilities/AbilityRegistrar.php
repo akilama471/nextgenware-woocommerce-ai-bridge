@@ -11,6 +11,7 @@ namespace Nextgenware\WooCommerceAiBridge\Abilities;
 
 use Nextgenware\WooCommerceAiBridge\Core\Container;
 use Nextgenware\WooCommerceAiBridge\Logging\AuditLogger;
+use Nextgenware\WooCommerceAiBridge\MCP\McpAuthenticator;
 use Nextgenware\WooCommerceAiBridge\Security\PermissionPolicy;
 use Nextgenware\WooCommerceAiBridge\Security\RateLimiter;
 use Nextgenware\WooCommerceAiBridge\Services\CartService;
@@ -28,6 +29,24 @@ use WP_Error;
  */
 final class AbilityRegistrar {
 	public const OPTION_DISABLED_TOOLS = 'ngw_wc_ai_disabled_tools';
+
+	/**
+	 * Tools permitted for unauthenticated external MCP bots when mcp_allow_public_catalog is enabled.
+	 */
+	private const PUBLIC_CATALOG_MCP_TOOLS = array(
+		'search_products',
+		'get_product_details',
+		'get_product_variations',
+		'get_product_categories',
+		'get_related_products',
+		'get_product_reviews',
+		'check_stock',
+		'check_product_price',
+		'check_product_availability',
+		'get_store_info',
+		'get_shipping_policy',
+		'get_return_policy',
+	);
 
 	private Container $container;
 
@@ -113,6 +132,15 @@ final class AbilityRegistrar {
 
 		if ( in_array( $tool_name, $this->get_disabled_tools(), true ) ) {
 			return false;
+		}
+
+		// Restrict anonymous public MCP sessions to read-only public catalog/inventory/store tools.
+		if ( $this->container->has( McpAuthenticator::class ) ) {
+			/** @var McpAuthenticator $mcp_auth */
+			$mcp_auth = $this->container->get( McpAuthenticator::class );
+			if ( $mcp_auth->is_anonymous_public_session() && ! in_array( $tool_name, self::PUBLIC_CATALOG_MCP_TOOLS, true ) ) {
+				return false;
+			}
 		}
 
 		/** @var WooCommerceContext $context */

@@ -315,7 +315,8 @@ final class AdminController {
 	private function save_mcp_from_post(): void {
 		$existing = (array) get_option( Activator::OPTION_SETTINGS, Activator::get_default_settings() );
 		$input    = array(
-			'mcp_enabled' => ! empty( $_POST['mcp_enabled'] ),
+			'mcp_enabled'              => ! empty( $_POST['mcp_enabled'] ),
+			'mcp_allow_public_catalog' => ! empty( $_POST['mcp_allow_public_catalog'] ),
 		);
 
 		update_option( Activator::OPTION_SETTINGS, $this->sanitizer->sanitize_settings( $input, $existing ), false );

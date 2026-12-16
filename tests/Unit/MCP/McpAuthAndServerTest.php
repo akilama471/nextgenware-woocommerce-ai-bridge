@@ -11,8 +11,10 @@ namespace Nextgenware\WooCommerceAiBridge\Tests\Unit\MCP;
 
 use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
 use Nextgenware\WooCommerceAiBridge\Core\Activator;
+use Nextgenware\WooCommerceAiBridge\Core\Container;
 use Nextgenware\WooCommerceAiBridge\MCP\McpAuthenticator;
 use Nextgenware\WooCommerceAiBridge\MCP\McpServerRegistrar;
+use Nextgenware\WooCommerceAiBridge\Services\WooCommerceContext;
 use PHPUnit\Framework\TestCase;
 use WP\MCP\Core\McpAdapter;
 use WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler;
@@ -91,6 +93,48 @@ final class McpAuthAndServerTest extends TestCase {
 		$this->assertSame( ErrorLogMcpErrorHandler::class, $config['error_handler'] );
 		$this->assertSame( $abilities, $config['tools'] );
 		$this->assertSame( array( $auth, 'authenticate_request' ), $config['permission_callback'] );
+	}
+
+	public function test_public_catalog_mcp_allows_anonymous_catalog_tools_only(): void {
+		$GLOBALS['ngw_test_wp_state']['options'][ Activator::OPTION_SETTINGS ] = array(
+			'mcp_enabled'              => true,
+			'mcp_allow_public_catalog' => true,
+		);
+
+		$auth = new McpAuthenticator();
+		$auth->generate_token();
+
+		// Invalid token is still rejected even when public catalog is enabled.
+		$bad_token_req = $this->make_request( array( 'Authorization' => 'Bearer invalid' ) );
+		$this->assertFalse( $auth->authenticate_request( $bad_token_req ) );
+
+		// Anonymous request is accepted as an anonymous public session.
+		$anon_req = $this->make_request( array() );
+		$this->assertTrue( $auth->authenticate_request( $anon_req ) );
+		$this->assertTrue( $auth->is_anonymous_public_session() );
+
+		$context = $this->createMock( WooCommerceContext::class );
+		$context->method( 'get_current_user_id' )->willReturn( 0 );
+
+		$container = new Container();
+		$container->instance( WooCommerceContext::class, $context );
+		$container->instance( McpAuthenticator::class, $auth );
+
+		$registrar = new AbilityRegistrar( $container );
+
+		// Allowed public catalog/store tools.
+		$this->assertTrue( $registrar->check_permission( 'check_stock' ) );
+		$this->assertTrue( $registrar->check_permission( 'check_product_price' ) );
+		$this->assertTrue( $registrar->check_permission( 'get_product_details' ) );
+		$this->assertTrue( $registrar->check_permission( 'get_product_categories' ) );
+		$this->assertTrue( $registrar->check_permission( 'search_products' ) );
+		$this->assertTrue( $registrar->check_permission( 'get_store_info' ) );
+
+		// Blocked cart/checkout/order tools.
+		$this->assertFalse( $registrar->check_permission( 'add_to_cart' ) );
+		$this->assertFalse( $registrar->check_permission( 'create_checkout' ) );
+		$this->assertFalse( $registrar->check_permission( 'get_my_orders' ) );
+		$this->assertFalse( $registrar->check_permission( 'track_order' ) );
 	}
 
 	/**

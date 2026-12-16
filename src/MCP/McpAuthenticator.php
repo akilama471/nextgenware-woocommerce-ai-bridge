@@ -19,6 +19,8 @@ final class McpAuthenticator {
 	public const OPTION_TOKEN_HASH  = 'ngw_wc_ai_mcp_token_hash';
 	public const OPTION_MCP_USER_ID = 'ngw_wc_ai_mcp_user_id';
 
+	private bool $anonymous_public_session = false;
+
 	/**
 	 * Generate and store a new hashed MCP bearer token, returning the plaintext token once.
 	 */
@@ -47,12 +49,29 @@ final class McpAuthenticator {
 	}
 
 	/**
+	 * Check whether unauthenticated public catalog access is enabled for MCP.
+	 */
+	public function is_public_catalog_allowed(): bool {
+		$settings = function_exists( 'get_option' ) ? get_option( Activator::OPTION_SETTINGS, array() ) : array();
+		return is_array( $settings ) && ! empty( $settings['mcp_allow_public_catalog'] );
+	}
+
+	/**
+	 * Return true when the current request was authorized as an anonymous public MCP session.
+	 */
+	public function is_anonymous_public_session(): bool {
+		return $this->anonymous_public_session;
+	}
+
+	/**
 	 * Permission callback for WP MCP Adapter HttpTransport.
 	 *
 	 * @param object $request WP_REST_Request instance.
 	 * @return bool|WP_Error
 	 */
 	public function authenticate_request( object $request ): bool|WP_Error {
+		$this->anonymous_public_session = false;
+
 		if ( ! $this->is_mcp_enabled() ) {
 			return $this->deny( 'mcp_disabled', 'MCP server is disabled in plugin settings.', 403 );
 		}
@@ -75,6 +94,12 @@ final class McpAuthenticator {
 				return true;
 			}
 			return $this->deny( 'mcp_insufficient_capability', 'Authenticated user lacks required capability.', 403 );
+		}
+
+		// 3. Opt-in: allow unauthenticated external AI bots for read-only public catalog/store tools only.
+		if ( $this->is_public_catalog_allowed() ) {
+			$this->anonymous_public_session = true;
+			return true;
 		}
 
 		return $this->deny( 'mcp_auth_required', 'Authentication required for MCP access.', 401 );

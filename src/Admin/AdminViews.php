@@ -250,6 +250,16 @@ final class AdminViews {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><?php esc_html_e( 'Allow Public Unauthenticated Access', 'nextgenware-woocommerce-ai-bridge' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="mcp_allow_public_catalog" value="1" <?php checked( ! empty( $settings['mcp_allow_public_catalog'] ) ); ?> />
+								<?php esc_html_e( 'Allow external AI bots (ChatGPT/Gemini) to connect without a bearer token for read-only catalog, stock, price, category, and store tools.', 'nextgenware-woocommerce-ai-bridge' ); ?>
+							</label>
+							<p class="description"><?php esc_html_e( 'Cart, checkout, and customer order tools remain blocked for unauthenticated MCP requests.', 'nextgenware-woocommerce-ai-bridge' ); ?></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><?php esc_html_e( 'MCP Endpoint', 'nextgenware-woocommerce-ai-bridge' ); ?></th>
 						<td><code><?php echo esc_html( (string) ( $view_data['mcp_endpoint'] ?? '' ) ); ?></code></td>
 					</tr>
