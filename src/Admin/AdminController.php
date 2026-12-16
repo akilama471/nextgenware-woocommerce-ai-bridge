@@ -24,7 +24,8 @@ use WP\MCP\Core\McpAdapter;
  * Registers the WooCommerce -> AI Bridge admin page and handles authenticated form actions.
  */
 final class AdminController {
-	public const PAGE_SLUG = 'ngw-wc-ai-bridge';
+	public const PARENT_SLUG = 'nextgenware';
+	public const PAGE_SLUG   = 'ngw-wc-ai-bridge';
 
 	private Dependencies $dependencies;
 	private AuditLogger $audit_logger;
@@ -60,27 +61,46 @@ final class AdminController {
 	}
 
 	/**
-	 * Register top-level "Nextgenware" menu and "Ai Bridge" submenu.
+	 * Register "Nextgenware" top-level menu (only if not already registered by another Nextgenware plugin)
+	 * and add the "Ai Bridge" submenu under it.
 	 */
 	public function register_menu(): void {
-		add_menu_page(
-			__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
-			__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
-			'manage_options',
-			self::PAGE_SLUG,
-			array( $this, 'render_page' ),
-			'dashicons-superhero-alt',
-			56
-		);
+		global $menu, $admin_page_hooks;
+
+		$menu_exists = ! empty( $admin_page_hooks[ self::PARENT_SLUG ] );
+		if ( ! $menu_exists && is_array( $menu ) ) {
+			foreach ( $menu as $item ) {
+				if ( isset( $item[2] ) && self::PARENT_SLUG === $item[2] ) {
+					$menu_exists = true;
+					break;
+				}
+			}
+		}
+
+		if ( ! $menu_exists ) {
+			add_menu_page(
+				__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
+				__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
+				'manage_options',
+				self::PARENT_SLUG,
+				array( $this, 'render_page' ),
+				'dashicons-admin-tools',
+				58
+			);
+		}
 
 		add_submenu_page(
-			self::PAGE_SLUG,
+			self::PARENT_SLUG,
 			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
 			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
 			'manage_options',
 			self::PAGE_SLUG,
 			array( $this, 'render_page' )
 		);
+
+		if ( ! $menu_exists ) {
+			remove_submenu_page( self::PARENT_SLUG, self::PARENT_SLUG );
+		}
 	}
 
 	/**
