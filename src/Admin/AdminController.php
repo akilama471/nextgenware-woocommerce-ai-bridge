@@ -66,6 +66,89 @@ final class AdminController {
 		if ( defined( 'NGW_WC_AI_BASENAME' ) ) {
 			add_filter( 'plugin_action_links_' . NGW_WC_AI_BASENAME, array( $this, 'add_plugin_action_links' ) );
 		}
+
+		if ( is_admin() && ! defined( 'NEXTGENWARE_PLUGINS_TAB_REGISTERED' ) ) {
+			define( 'NEXTGENWARE_PLUGINS_TAB_REGISTERED', true );
+			add_filter( 'views_plugins', array( $this, 'add_nextgenware_plugins_tab' ) );
+			add_action( 'pre_current_active_plugins', array( $this, 'filter_nextgenware_plugins_list' ) );
+		}
+	}
+
+	/**
+	 * Add "Nextgenware" custom tab to the Plugins screen using views_plugins.
+	 *
+	 * @param array<string, string> $views Existing plugin list views.
+	 * @return array<string, string>
+	 */
+	public function add_nextgenware_plugins_tab( array $views ): array {
+		if ( isset( $views['nextgenware'] ) ) {
+			return $views;
+		}
+
+		$all_plugins = function_exists( 'get_plugins' ) ? get_plugins() : array();
+		$count       = 0;
+
+		foreach ( $all_plugins as $plugin_file => $plugin_data ) {
+			if ( $this->is_nextgenware_plugin( $plugin_file, $plugin_data ) ) {
+				++$count;
+			}
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$current = isset( $_GET['plugin_status'] ) && 'nextgenware' === sanitize_key( wp_unslash( $_GET['plugin_status'] ) );
+		$class   = $current ? ' class="current" aria-current="page"' : '';
+		$url     = admin_url( 'plugins.php?plugin_status=nextgenware' );
+
+		$views['nextgenware'] = sprintf(
+			'<a href="%s"%s>%s <span class="count">(%d)</span></a>',
+			esc_url( $url ),
+			$class,
+			esc_html__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
+			$count
+		);
+
+		return $views;
+	}
+
+	/**
+	 * Filter the Plugins list table when the "Nextgenware" tab is active.
+	 */
+	public function filter_nextgenware_plugins_list(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! isset( $_GET['plugin_status'] ) || 'nextgenware' !== sanitize_key( wp_unslash( $_GET['plugin_status'] ) ) ) {
+			return;
+		}
+
+		global $wp_list_table;
+		if ( ! is_object( $wp_list_table ) || empty( $wp_list_table->items ) || ! is_array( $wp_list_table->items ) ) {
+			return;
+		}
+
+		$wp_list_table->items = array_filter(
+			$wp_list_table->items,
+			fn( array $plugin_data, string $plugin_file ): bool => $this->is_nextgenware_plugin( $plugin_file, $plugin_data ),
+			ARRAY_FILTER_USE_BOTH
+		);
+	}
+
+	/**
+	 * Check whether a plugin belongs to Nextgenware / Akila Madhushanka.
+	 *
+	 * @param string               $plugin_file Plugin basename.
+	 * @param array<string, mixed> $plugin_data Plugin header data.
+	 */
+	private function is_nextgenware_plugin( string $plugin_file, array $plugin_data ): bool {
+		if ( defined( 'NGW_WC_AI_BASENAME' ) && NGW_WC_AI_BASENAME === $plugin_file ) {
+			return true;
+		}
+
+		$haystack = strtolower(
+			(string) ( $plugin_data['Author'] ?? '' ) . ' ' .
+			(string) ( $plugin_data['AuthorURI'] ?? '' ) . ' ' .
+			(string) ( $plugin_data['PluginURI'] ?? '' )
+		);
+
+		return str_contains( $haystack, 'nextgenware' ) || str_contains( $haystack, 'akilama471' );
 	}
 
 	/**

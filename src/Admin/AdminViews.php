@@ -30,6 +30,7 @@ final class AdminViews {
 			'permissions' => __( 'Permissions', 'nextgenware-woocommerce-ai-bridge' ),
 			'logs'        => __( 'Activity Logs', 'nextgenware-woocommerce-ai-bridge' ),
 			'status'      => __( 'System Status', 'nextgenware-woocommerce-ai-bridge' ),
+			'about'       => __( 'About', 'nextgenware-woocommerce-ai-bridge' ),
 		);
 	}
 
@@ -103,6 +104,7 @@ final class AdminViews {
 			'permissions' => $this->render_permissions( $view_data ),
 			'logs'        => $this->render_logs( $view_data ),
 			'status'      => $this->render_status( $view_data ),
+			'about'       => $this->render_about(),
 			default       => $this->render_dashboard( $view_data ),
 		};
 	}
@@ -481,6 +483,33 @@ final class AdminViews {
 					</tr>
 				</tbody>
 			</table>
+		</div>
+		<?php
+	}
+
+	private function render_about(): void {
+		$version = defined( 'NGW_WC_AI_VERSION' ) ? (string) NGW_WC_AI_VERSION : '1.0.0';
+		?>
+		<div class="ngw-ai-card" style="max-width:720px;">
+			<h2><?php echo esc_html( sprintf( 'Nextgenware WooCommerce AI Bridge v%s', $version ) ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Free & Open-Source WooCommerce AI Bridge for WebMCP & WordPress MCP Adapter.', 'nextgenware-woocommerce-ai-bridge' ); ?></p>
+
+			<table class="widefat striped" style="margin:16px 0;">
+				<tbody>
+					<tr><th><?php esc_html_e( 'Plugin Name', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td>Nextgenware WooCommerce AI Bridge</td></tr>
+					<tr><th><?php esc_html_e( 'Version', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td><?php echo esc_html( $version ); ?></td></tr>
+					<tr><th><?php esc_html_e( 'Developer', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td>H.G Akila Madhushanka</td></tr>
+					<tr><th><?php esc_html_e( 'Portfolio', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td><a href="https://akilama471.github.io" target="_blank" rel="noopener noreferrer">akilama471.github.io</a></td></tr>
+					<tr><th><?php esc_html_e( 'GitHub', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td><a href="https://github.com/akilama471" target="_blank" rel="noopener noreferrer">https://github.com/akilama471</a></td></tr>
+					<tr><th><?php esc_html_e( 'Email', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td><a href="mailto:developer.akila5@gmail.com">developer.akila5@gmail.com</a></td></tr>
+					<tr><th><?php esc_html_e( 'Organization', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td>Nextgenware</td></tr>
+					<tr><th><?php esc_html_e( 'Organization Website', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td><a href="https://nextgenware.lk" target="_blank" rel="noopener noreferrer">https://nextgenware.lk</a></td></tr>
+					<tr><th><?php esc_html_e( 'License', 'nextgenware-woocommerce-ai-bridge' ); ?></th><td>GNU GPLv3</td></tr>
+				</tbody>
+			</table>
+
+			<h3><?php esc_html_e( 'Why This Plugin Was Created', 'nextgenware-woocommerce-ai-bridge' ); ?></h3>
+			<p><?php esc_html_e( 'I wanted to create a 100% free and open-source plugin that gives WooCommerce stores modern WebMCP and MCP AI capabilities—without paywalls, bloat, or performance compromises.', 'nextgenware-woocommerce-ai-bridge' ); ?></p>
 		</div>
 		<?php
 	}
