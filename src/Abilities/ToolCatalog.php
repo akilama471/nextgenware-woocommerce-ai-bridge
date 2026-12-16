@@ -435,7 +435,7 @@ final class ToolCatalog {
 			),
 			'create_checkout'      => array(
 				'label'         => 'Create Checkout Order',
-				'description'   => 'Create a WooCommerce order from the current cart. Requires explicit confirm_order=true.',
+				'description'   => 'Create a pending WooCommerce order from the current cart without processing payment. Requires confirm_order=true; customer completes payment via payment_url.',
 				'access'        => 'public',
 				'annotations'   => array( 'readonly' => false, 'destructive' => false, 'idempotent' => true ),
 				'input_schema'  => array(

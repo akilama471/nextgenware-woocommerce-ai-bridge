@@ -64,6 +64,21 @@ final class CheckoutServiceTest extends TestCase {
 		$this->assertSame( 777, $order['order_id'] );
 		$this->assertSame( 'pending', $order['status'] );
 		$this->assertSame( '25.00', $order['total'] );
+		$this->assertFalse( $order['payment_processed'] );
+	}
+
+	public function test_create_checkout_blocks_payment_processing_fields(): void {
+		$context = $this->make_checkout_context( array( 'item_1' => array( 'product_id' => 1, 'quantity' => 1, 'line_subtotal' => 25, 'line_total' => 25 ) ) );
+		$service = new CheckoutService( $context, new CartService( $context ) );
+
+		$this->expectException( ServiceException::class );
+		$this->expectExceptionMessage( 'Direct payment processing is disabled' );
+		$service->create_checkout(
+			array(
+				'confirm_order'   => true,
+				'process_payment' => true,
+			)
+		);
 	}
 
 	private function make_checkout_context( array $cart_items ): WooCommerceContext {

@@ -15,6 +15,17 @@ use Nextgenware\WooCommerceAiBridge\Security\IdempotencyManager;
  * Provides checkout inspection, validation, shipping calculation, and order creation.
  */
 final class CheckoutService {
+	public const ALLOW_PAYMENT_PROCESSING = false;
+
+	private const BLOCKED_PAYMENT_FIELDS = array(
+		'card_number',
+		'cvv',
+		'cvc',
+		'expiry',
+		'payment_token',
+		'process_payment',
+	);
+
 	private const REQUIRED_BILLING_FIELDS = array(
 		'first_name',
 		'last_name',
@@ -185,6 +196,16 @@ final class CheckoutService {
 	 * @return array<string, mixed>
 	 */
 	public function create_checkout( array $data ): array {
+		foreach ( self::BLOCKED_PAYMENT_FIELDS as $blocked_field ) {
+			if ( ! empty( $data[ $blocked_field ] ) ) {
+				throw new ServiceException(
+					'payment_processing_disabled',
+					'Direct payment processing is disabled. Only order creation is allowed; complete payment via payment_url.',
+					400
+				);
+			}
+		}
+
 		$confirmed = filter_var( $data['confirm_order'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		if ( ! $confirmed ) {
 			throw new ServiceException(
@@ -260,13 +281,14 @@ final class CheckoutService {
 		}
 
 		$result = array(
-			'order_id'       => (int) $order->get_id(),
-			'order_number'   => method_exists( $order, 'get_order_number' ) ? (string) $order->get_order_number() : (string) $order->get_id(),
-			'status'         => (string) $order->get_status(),
-			'total'          => $this->context->format_decimal( (string) $order->get_total() ),
-			'currency'       => (string) $order->get_currency(),
-			'payment_method' => $payment_method,
-			'payment_url'    => method_exists( $order, 'get_checkout_payment_url' ) ? (string) $order->get_checkout_payment_url() : '',
+			'order_id'          => (int) $order->get_id(),
+			'order_number'      => method_exists( $order, 'get_order_number' ) ? (string) $order->get_order_number() : (string) $order->get_id(),
+			'status'            => (string) $order->get_status(),
+			'total'             => $this->context->format_decimal( (string) $order->get_total() ),
+			'currency'          => (string) $order->get_currency(),
+			'payment_method'    => $payment_method,
+			'payment_processed' => false,
+			'payment_url'       => method_exists( $order, 'get_checkout_payment_url' ) ? (string) $order->get_checkout_payment_url() : '',
 		);
 
 		if ( '' !== $idempotency_key ) {
