@@ -60,13 +60,23 @@ final class AdminController {
 	}
 
 	/**
-	 * Register submenu under WooCommerce.
+	 * Register top-level "Nextgenware" menu and "Ai Bridge" submenu.
 	 */
 	public function register_menu(): void {
+		add_menu_page(
+			__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
+			__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
+			'manage_options',
+			self::PAGE_SLUG,
+			array( $this, 'render_page' ),
+			'dashicons-superhero-alt',
+			56
+		);
+
 		add_submenu_page(
-			'woocommerce',
-			__( 'AI Bridge', 'nextgenware-woocommerce-ai-bridge' ),
-			__( 'AI Bridge', 'nextgenware-woocommerce-ai-bridge' ),
+			self::PAGE_SLUG,
+			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
+			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
 			'manage_options',
 			self::PAGE_SLUG,
 			array( $this, 'render_page' )
