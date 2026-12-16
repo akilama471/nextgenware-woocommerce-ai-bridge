@@ -52,7 +52,7 @@ final class AdminController {
 	 * Register WordPress admin menu, assets, AJAX handlers, and form post hooks.
 	 */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'register_menu' ) );
+		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_ajax_ngw_wc_ai_load_tab', array( $this, 'handle_ajax_load_tab' ) );
 		add_action( 'wp_ajax_ngw_wc_ai_save_action', array( $this, 'handle_ajax_save_action' ) );
@@ -127,36 +127,29 @@ final class AdminController {
 	}
 
 	/**
-	 * Register "Nextgenware" top-level menu (only if not already registered by another Nextgenware plugin)
-	 * and add the "Ai Bridge" submenu under it.
+	 * Register "Nextgenware" top-level menu (if missing) and add the "Ai Bridge" submenu under it.
 	 */
-	public function register_menu(): void {
-		global $menu, $admin_page_hooks;
+	public function add_menu(): void {
+		$parent_slug  = self::PARENT_SLUG;
+		$created_menu = empty( menu_page_url( $parent_slug, false ) );
 
-		$menu_exists = ! empty( $admin_page_hooks[ self::PARENT_SLUG ] );
-		if ( ! $menu_exists && is_array( $menu ) ) {
-			foreach ( $menu as $item ) {
-				if ( isset( $item[2] ) && self::PARENT_SLUG === $item[2] ) {
-					$menu_exists = true;
-					break;
-				}
-			}
-		}
+		if ( $created_menu ) {
+			$svg_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M4.5 16V4h2.6l5.8 8.1V4h2.6v12h-2.6L7.1 7.9V16H4.5z" fill="#2271b1"/></svg>';
+			$icon_url = 'data:image/svg+xml;base64,' . base64_encode( $svg_icon ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 
-		if ( ! $menu_exists ) {
 			add_menu_page(
 				__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
 				__( 'Nextgenware', 'nextgenware-woocommerce-ai-bridge' ),
 				'manage_options',
-				self::PARENT_SLUG,
+				$parent_slug,
 				array( $this, 'render_page' ),
-				'dashicons-admin-tools',
+				$icon_url,
 				58
 			);
 		}
 
 		add_submenu_page(
-			self::PARENT_SLUG,
+			$parent_slug,
 			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
 			__( 'Ai Bridge', 'nextgenware-woocommerce-ai-bridge' ),
 			'manage_options',
@@ -164,8 +157,8 @@ final class AdminController {
 			array( $this, 'render_page' )
 		);
 
-		if ( ! $menu_exists ) {
-			remove_submenu_page( self::PARENT_SLUG, self::PARENT_SLUG );
+		if ( $created_menu ) {
+			remove_submenu_page( $parent_slug, $parent_slug );
 		}
 	}
 
