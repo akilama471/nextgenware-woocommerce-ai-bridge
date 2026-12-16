@@ -1,0 +1,242 @@
+<?php
+/**
+ * WordPress Admin Dashboard controller.
+ *
+ * @package Nextgenware\WooCommerceAiBridge\Admin
+ */
+
+declare(strict_types=1);
+
+namespace Nextgenware\WooCommerceAiBridge\Admin;
+
+use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
+use Nextgenware\WooCommerceAiBridge\Abilities\ToolCatalog;
+use Nextgenware\WooCommerceAiBridge\Core\Activator;
+use Nextgenware\WooCommerceAiBridge\Core\Dependencies;
+use Nextgenware\WooCommerceAiBridge\Logging\AuditLogger;
+use Nextgenware\WooCommerceAiBridge\MCP\McpAuthenticator;
+use Nextgenware\WooCommerceAiBridge\MCP\McpServerRegistrar;
+use Nextgenware\WooCommerceAiBridge\REST\WebMcpController;
+use Nextgenware\WooCommerceAiBridge\Security\PermissionPolicy;
+use WP\MCP\Core\McpAdapter;
+
+/**
+ * Registers the WooCommerce -> AI Bridge admin page and handles authenticated form actions.
+ */
+final class AdminController {
+	public const PAGE_SLUG = 'ngw-wc-ai-bridge';
+
+	private Dependencies $dependencies;
+	private AuditLogger $audit_logger;
+	private McpAuthenticator $mcp_auth;
+	private SettingsSanitizer $sanitizer;
+	private AdminViews $views;
+
+	public function __construct(
+		Dependencies $dependencies,
+		AuditLogger $audit_logger,
+		McpAuthenticator $mcp_auth,
+		?SettingsSanitizer $sanitizer = null,
+		?AdminViews $views = null
+	) {
+		$this->dependencies = $dependencies;
+		$this->audit_logger = $audit_logger;
+		$this->mcp_auth     = $mcp_auth;
+		$this->sanitizer    = $sanitizer ?? new SettingsSanitizer();
+		$this->views        = $views ?? new AdminViews();
+	}
+
+	/**
+	 * Register WordPress admin menu and form post hooks.
+	 */
+	public function register_hooks(): void {
+		add_action( 'admin_menu', array( $this, 'register_menu' ) );
+		add_action( 'admin_post_ngw_wc_ai_save_webmcp', array( $this, 'handle_save_webmcp' ) );
+		add_action( 'admin_post_ngw_wc_ai_save_mcp', array( $this, 'handle_save_mcp' ) );
+		add_action( 'admin_post_ngw_wc_ai_generate_mcp_token', array( $this, 'handle_generate_mcp_token' ) );
+		add_action( 'admin_post_ngw_wc_ai_revoke_mcp_token', array( $this, 'handle_revoke_mcp_token' ) );
+		add_action( 'admin_post_ngw_wc_ai_save_tools', array( $this, 'handle_save_tools' ) );
+		add_action( 'admin_post_ngw_wc_ai_save_permissions', array( $this, 'handle_save_permissions' ) );
+	}
+
+	/**
+	 * Register submenu under WooCommerce.
+	 */
+	public function register_menu(): void {
+		add_submenu_page(
+			'woocommerce',
+			__( 'AI Bridge', 'nextgenware-woocommerce-ai-bridge' ),
+			__( 'AI Bridge', 'nextgenware-woocommerce-ai-bridge' ),
+			'manage_options',
+			self::PAGE_SLUG,
+			array( $this, 'render_page' )
+		);
+	}
+
+	/**
+	 * Render the active admin dashboard tab.
+	 */
+	public function render_page(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'nextgenware-woocommerce-ai-bridge' ) );
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only tab navigation.
+		$active_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'dashboard';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status flag.
+		$updated    = ! empty( $_GET['updated'] );
+
+		$settings       = (array) get_option( Activator::OPTION_SETTINGS, Activator::get_default_settings() );
+		$disabled_tools = (array) get_option( AbilityRegistrar::OPTION_DISABLED_TOOLS, array() );
+		$permissions    = (array) get_option( PermissionPolicy::OPTION_TOOL_PERMISSIONS, array() );
+		$total_tools    = count( ToolCatalog::all() );
+		$user_id        = get_current_user_id();
+		$token_key      = 'ngw_wc_ai_new_token_' . $user_id;
+		$new_token      = get_transient( $token_key );
+
+		if ( false !== $new_token ) {
+			delete_transient( $token_key );
+		}
+
+		$view_data = array(
+			'settings'              => $settings,
+			'disabled_tools'        => $disabled_tools,
+			'tool_permissions'      => $permissions,
+			'total_tools_count'     => $total_tools,
+			'enabled_tools_count'   => max( 0, $total_tools - count( $disabled_tools ) ),
+			'recent_logs'           => $this->audit_logger->query_logs( 50 ),
+			'system_status'         => $this->dependencies->get_status(),
+			'mcp_adapter_available' => class_exists( McpAdapter::class ),
+			'has_mcp_token'         => '' !== (string) get_option( McpAuthenticator::OPTION_TOKEN_HASH, '' ),
+			'mcp_user_id'           => (int) get_option( McpAuthenticator::OPTION_MCP_USER_ID, 0 ),
+			'generated_token'       => is_string( $new_token ) ? $new_token : '',
+			'updated'               => $updated,
+			'webmcp_rest_url'       => function_exists( 'rest_url' )
+				? rest_url( WebMcpController::REST_NAMESPACE . '/' . WebMcpController::REST_BASE . '/tools' )
+				: '',
+			'mcp_endpoint'          => function_exists( 'rest_url' )
+				? rest_url( McpServerRegistrar::SERVER_ROUTE_NAMESPACE . '/' . McpServerRegistrar::SERVER_ROUTE )
+				: '',
+		);
+
+		$this->views->render( $active_tab, $view_data );
+	}
+
+	/**
+	 * Handle WebMCP settings submission.
+	 */
+	public function handle_save_webmcp(): void {
+		$this->authorize_post( 'ngw_wc_ai_save_webmcp' );
+
+		$existing = (array) get_option( Activator::OPTION_SETTINGS, Activator::get_default_settings() );
+		$input    = array(
+			'webmcp_enabled'        => ! empty( $_POST['webmcp_enabled'] ),
+			'require_order_confirm' => ! empty( $_POST['require_order_confirm'] ),
+			'audit_logging_enabled' => ! empty( $_POST['audit_logging_enabled'] ),
+			'rate_limit_per_minute' => isset( $_POST['rate_limit_per_minute'] ) ? absint( wp_unslash( $_POST['rate_limit_per_minute'] ) ) : 60,
+		);
+
+		update_option( Activator::OPTION_SETTINGS, $this->sanitizer->sanitize_settings( $input, $existing ), false );
+		$this->redirect_to_tab( 'webmcp', true );
+	}
+
+	/**
+	 * Handle MCP settings submission.
+	 */
+	public function handle_save_mcp(): void {
+		$this->authorize_post( 'ngw_wc_ai_save_mcp' );
+
+		$existing = (array) get_option( Activator::OPTION_SETTINGS, Activator::get_default_settings() );
+		$input    = array(
+			'mcp_enabled' => ! empty( $_POST['mcp_enabled'] ),
+		);
+
+		update_option( Activator::OPTION_SETTINGS, $this->sanitizer->sanitize_settings( $input, $existing ), false );
+
+		$mcp_user_id = isset( $_POST['mcp_user_id'] ) ? absint( wp_unslash( $_POST['mcp_user_id'] ) ) : 0;
+		update_option( McpAuthenticator::OPTION_MCP_USER_ID, $mcp_user_id, false );
+
+		$this->redirect_to_tab( 'mcp', true );
+	}
+
+	/**
+	 * Handle generating a new MCP bearer token.
+	 */
+	public function handle_generate_mcp_token(): void {
+		$this->authorize_post( 'ngw_wc_ai_generate_mcp_token' );
+
+		$token = $this->mcp_auth->generate_token();
+		set_transient( 'ngw_wc_ai_new_token_' . get_current_user_id(), $token, 60 );
+
+		$this->redirect_to_tab( 'mcp', true );
+	}
+
+	/**
+	 * Handle revoking the active MCP bearer token.
+	 */
+	public function handle_revoke_mcp_token(): void {
+		$this->authorize_post( 'ngw_wc_ai_revoke_mcp_token' );
+
+		$this->mcp_auth->revoke_token();
+		$this->redirect_to_tab( 'mcp', true );
+	}
+
+	/**
+	 * Handle saving enabled/disabled tool toggles.
+	 */
+	public function handle_save_tools(): void {
+		$this->authorize_post( 'ngw_wc_ai_save_tools' );
+
+		$raw_enabled = isset( $_POST['enabled_tools'] ) && is_array( $_POST['enabled_tools'] )
+			? array_map( 'sanitize_key', wp_unslash( $_POST['enabled_tools'] ) )
+			: array();
+
+		$disabled = $this->sanitizer->compute_disabled_tools( $raw_enabled );
+		update_option( AbilityRegistrar::OPTION_DISABLED_TOOLS, $disabled, false );
+
+		$this->redirect_to_tab( 'tools', true );
+	}
+
+	/**
+	 * Handle saving per-tool permission overrides.
+	 */
+	public function handle_save_permissions(): void {
+		$this->authorize_post( 'ngw_wc_ai_save_permissions' );
+
+		$raw_permissions = isset( $_POST['permissions'] ) && is_array( $_POST['permissions'] )
+			? wp_unslash( $_POST['permissions'] )
+			: array();
+
+		$sanitized = $this->sanitizer->sanitize_tool_permissions( $raw_permissions );
+		update_option( PermissionPolicy::OPTION_TOOL_PERMISSIONS, $sanitized, false );
+
+		$this->redirect_to_tab( 'permissions', true );
+	}
+
+	/**
+	 * Enforce manage_options capability and nonce check on admin-post actions.
+	 */
+	private function authorize_post( string $nonce_action ): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Unauthorized.', 'nextgenware-woocommerce-ai-bridge' ), '', array( 'response' => 403 ) );
+		}
+
+		check_admin_referer( $nonce_action );
+	}
+
+	/**
+	 * Redirect back to a specific admin tab.
+	 */
+	private function redirect_to_tab( string $tab, bool $updated = false ): void {
+		$args = array(
+			'page' => self::PAGE_SLUG,
+			'tab'  => $tab,
+		);
+		if ( $updated ) {
+			$args['updated'] = '1';
+		}
+
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
+		exit;
+	}
+}
