@@ -23,8 +23,10 @@ final class Deactivator {
 
 	/**
 	 * Run deactivation tasks.
+	 *
+	 * @param bool $network_wide Whether deactivation is network-wide.
 	 */
-	public static function deactivate(): void {
+	public static function deactivate( bool $network_wide = false ): void {
 		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 			foreach ( self::SCHEDULED_HOOKS as $hook ) {
 				wp_clear_scheduled_hook( $hook );

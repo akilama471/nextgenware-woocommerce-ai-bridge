@@ -55,6 +55,13 @@ final class ActivatorDeactivatorTest extends TestCase {
 		$this->assertArrayNotHasKey( Activator::OPTION_SETTINGS, $GLOBALS['ngw_test_wp_state']['options'] );
 	}
 
+	public function test_activate_accepts_wordpress_network_wide_boolean(): void {
+		$deps = new Dependencies( '8.3.0', '7.1.4', true, '11.3.2', true );
+		Activator::activate( false, $deps );
+
+		$this->assertSame( Activator::SCHEMA_VERSION, $GLOBALS['ngw_test_wp_state']['options'][ Activator::OPTION_DB_VERSION ] );
+	}
+
 	public function test_deactivate_clears_scheduled_hooks_and_transients(): void {
 		Deactivator::deactivate();
 

@@ -23,10 +23,16 @@ final class Activator {
 	/**
 	 * Run activation tasks.
 	 *
-	 * @param Dependencies|null $dependencies Optional dependency checker for testing.
+	 * WordPress passes boolean $network_wide to activation callbacks, so this
+	 * accepts either $network_wide or a Dependencies instance for unit testing.
+	 *
+	 * @param bool|Dependencies|null $network_wide_or_deps WordPress $network_wide flag or Dependencies override.
+	 * @param Dependencies|null      $dependencies         Optional dependency checker for testing.
 	 */
-	public static function activate( ?Dependencies $dependencies = null ): void {
-		$deps = $dependencies ?? new Dependencies();
+	public static function activate( bool|Dependencies|null $network_wide_or_deps = null, ?Dependencies $dependencies = null ): void {
+		$deps = $network_wide_or_deps instanceof Dependencies
+			? $network_wide_or_deps
+			: ( $dependencies ?? new Dependencies() );
 
 		if ( ! $deps->is_satisfied() ) {
 			$errors = implode( ' ', $deps->get_errors() );
