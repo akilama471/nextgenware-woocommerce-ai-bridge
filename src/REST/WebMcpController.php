@@ -1,0 +1,221 @@
+<?php
+/**
+ * Same-origin REST API controller for WebMCP tool discovery and execution.
+ *
+ * @package Nextgenware\WooCommerceAiBridge\REST
+ */
+
+declare(strict_types=1);
+
+namespace Nextgenware\WooCommerceAiBridge\REST;
+
+use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
+use Nextgenware\WooCommerceAiBridge\Abilities\ToolCatalog;
+use Nextgenware\WooCommerceAiBridge\Core\Activator;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+/**
+ * Exposes same-origin REST endpoints consumed by the browser WebMCP ES module.
+ */
+final class WebMcpController {
+	public const REST_NAMESPACE = 'nextgenware-ai/v1';
+	public const REST_BASE      = 'webmcp';
+
+	private AbilityRegistrar $ability_registrar;
+
+	public function __construct( AbilityRegistrar $ability_registrar ) {
+		$this->ability_registrar = $ability_registrar;
+	}
+
+	/**
+	 * Hook into WordPress REST API initialization.
+	 */
+	public function register_hooks(): void {
+		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+	}
+
+	/**
+	 * Register WebMCP discovery and execution REST routes.
+	 */
+	public function register_routes(): void {
+		if ( ! function_exists( 'register_rest_route' ) ) {
+			return;
+		}
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/' . self::REST_BASE . '/tools',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'list_tools' ),
+				'permission_callback' => array( $this, 'check_list_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/' . self::REST_BASE . '/tools/(?P<tool>[a-z0-9_]+)/execute',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'execute_tool' ),
+				'permission_callback' => array( $this, 'check_execute_permission' ),
+				'args'                => array(
+					'tool'      => array(
+						'type'              => 'string',
+						'required'          => true,
+						'sanitize_callback' => 'sanitize_key',
+					),
+					'arguments' => array(
+						'type'     => 'object',
+						'required' => false,
+						'default'  => array(),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Check whether WebMCP is enabled for listing tools.
+	 */
+	public function check_list_permission(): mixed {
+		if ( ! $this->is_webmcp_enabled() ) {
+			return $this->make_error( 'webmcp_disabled', 'WebMCP is disabled in plugin settings.', 403 );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Validate WebMCP availability, tool permission, and CSRF nonce for mutations/customer tools.
+	 *
+	 * @param object $request WP_REST_Request instance.
+	 * @return mixed
+	 */
+	public function check_execute_permission( object $request ): mixed {
+		if ( ! $this->is_webmcp_enabled() ) {
+			return $this->make_error( 'webmcp_disabled', 'WebMCP is disabled in plugin settings.', 403 );
+		}
+
+		$tool_name = method_exists( $request, 'get_param' ) ? sanitize_key( (string) $request->get_param( 'tool' ) ) : '';
+		$tools     = ToolCatalog::all();
+
+		if ( ! isset( $tools[ $tool_name ] ) ) {
+			return $this->make_error( 'unknown_tool', 'Requested tool does not exist.', 404 );
+		}
+
+		if ( ! $this->ability_registrar->check_permission( $tool_name ) ) {
+			return $this->make_error( 'forbidden', 'You do not have permission to execute this tool.', 403 );
+		}
+
+		$definition  = $tools[ $tool_name ];
+		$is_readonly = (bool) ( $definition['annotations']['readonly'] ?? true );
+		$is_customer = 'customer' === ( $definition['access'] ?? 'public' );
+
+		// Enforce WP REST nonce on state-changing or customer-scoped browser requests.
+		if ( ! $is_readonly || $is_customer ) {
+			$nonce = method_exists( $request, 'get_header' ) ? (string) $request->get_header( 'X-WP-Nonce' ) : '';
+			if ( '' === $nonce || ! function_exists( 'wp_verify_nonce' ) || ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
+				return $this->make_error( 'rest_forbidden', 'Valid X-WP-Nonce header is required.', 403 );
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Return enabled WebMCP tool definitions for the current user session.
+	 *
+	 * @return WP_REST_Response|array<string, mixed>
+	 */
+	public function list_tools(): mixed {
+		$items = array();
+		foreach ( ToolCatalog::all() as $tool_name => $definition ) {
+			if ( ! $this->ability_registrar->check_permission( $tool_name ) ) {
+				continue;
+			}
+
+			$items[] = array(
+				'name'        => $tool_name,
+				'description' => $definition['description'],
+				'inputSchema' => $definition['input_schema'],
+				'annotations' => $definition['annotations'],
+			);
+		}
+
+		$payload = array(
+			'tools' => $items,
+			'count' => count( $items ),
+		);
+
+		return function_exists( 'rest_ensure_response' ) ? rest_ensure_response( $payload ) : $payload;
+	}
+
+	/**
+	 * Validate arguments against the tool schema and execute via AbilityRegistrar.
+	 *
+	 * @param object $request WP_REST_Request instance.
+	 * @return mixed
+	 */
+	public function execute_tool( object $request ): mixed {
+		$tool_name = method_exists( $request, 'get_param' ) ? sanitize_key( (string) $request->get_param( 'tool' ) ) : '';
+		$tools     = ToolCatalog::all();
+
+		if ( ! isset( $tools[ $tool_name ] ) ) {
+			return $this->make_error( 'unknown_tool', 'Requested tool does not exist.', 404 );
+		}
+
+		$arguments = method_exists( $request, 'get_param' ) ? $request->get_param( 'arguments' ) : array();
+		if ( null === $arguments ) {
+			$arguments = array();
+		}
+		if ( ! is_array( $arguments ) ) {
+			return $this->make_error( 'invalid_arguments', 'Tool arguments must be a JSON object.', 400 );
+		}
+
+		$schema = $tools[ $tool_name ]['input_schema'];
+		if ( function_exists( 'rest_validate_value_from_schema' ) ) {
+			$valid = rest_validate_value_from_schema( $arguments, $schema, 'arguments' );
+			if ( is_wp_error( $valid ) ) {
+				return $valid;
+			}
+		}
+
+		if ( function_exists( 'rest_sanitize_value_from_schema' ) ) {
+			$arguments = rest_sanitize_value_from_schema( $arguments, $schema, 'arguments' );
+		}
+
+		$result = $this->ability_registrar->execute_tool( $tool_name, is_array( $arguments ) ? $arguments : array() );
+		if ( is_wp_error( $result ) || ( is_array( $result ) && ! empty( $result['error'] ) ) ) {
+			return $result;
+		}
+
+		return function_exists( 'rest_ensure_response' ) ? rest_ensure_response( $result ) : $result;
+	}
+
+	/**
+	 * Check whether WebMCP is enabled in plugin settings.
+	 */
+	public function is_webmcp_enabled(): bool {
+		$settings = function_exists( 'get_option' ) ? get_option( Activator::OPTION_SETTINGS, array() ) : array();
+		return is_array( $settings ) && ! empty( $settings['webmcp_enabled'] );
+	}
+
+	/**
+	 * Build a WP_Error or fallback error array.
+	 */
+	private function make_error( string $code, string $message, int $status ): mixed {
+		if ( class_exists( 'WP_Error' ) ) {
+			return new WP_Error( $code, $message, array( 'status' => $status ) );
+		}
+		return array(
+			'error'   => true,
+			'code'    => $code,
+			'message' => $message,
+			'data'    => array( 'status' => $status ),
+		);
+	}
+}
