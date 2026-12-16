@@ -295,6 +295,12 @@ final class CheckoutService {
 			$this->idempotency->record_order( $idempotency_key, $result );
 		}
 
+		// Empty the cart after order creation so repeated cart reads don't show already-ordered items.
+		$cart = $this->context->get_cart();
+		if ( is_object( $cart ) && method_exists( $cart, 'empty_cart' ) ) {
+			$cart->empty_cart();
+		}
+
 		return $result;
 	}
 

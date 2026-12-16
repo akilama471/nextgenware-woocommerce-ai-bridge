@@ -135,6 +135,18 @@ final class McpAuthAndServerTest extends TestCase {
 		$this->assertFalse( $registrar->check_permission( 'create_checkout' ) );
 		$this->assertFalse( $registrar->check_permission( 'get_my_orders' ) );
 		$this->assertFalse( $registrar->check_permission( 'track_order' ) );
+
+		// SEC-01: tools/list filter hides restricted tools for anonymous MCP session.
+		$mcp_registrar = new McpServerRegistrar( $auth, $registrar );
+		$filtered      = $mcp_registrar->filter_tools_list(
+			array(
+				array( 'name' => 'nextgenware-woocommerce-check-stock' ),
+				array( 'name' => 'nextgenware-woocommerce-add-to-cart' ),
+				array( 'name' => 'nextgenware-woocommerce-create-checkout' ),
+			)
+		);
+		$this->assertCount( 1, $filtered );
+		$this->assertSame( 'nextgenware-woocommerce-check-stock', $filtered[0]['name'] );
 	}
 
 	/**

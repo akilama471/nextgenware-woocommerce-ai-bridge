@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Nextgenware\WooCommerceAiBridge\MCP;
 
 use Nextgenware\WooCommerceAiBridge\Core\Activator;
+use Nextgenware\WooCommerceAiBridge\Security\RateLimiter;
 use WP_Error;
 
 /**
@@ -20,6 +21,12 @@ final class McpAuthenticator {
 	public const OPTION_MCP_USER_ID = 'ngw_wc_ai_mcp_user_id';
 
 	private bool $anonymous_public_session = false;
+	private bool $mcp_request_active       = false;
+	private RateLimiter $rate_limiter;
+
+	public function __construct( ?RateLimiter $rate_limiter = null ) {
+		$this->rate_limiter = $rate_limiter ?? new RateLimiter();
+	}
 
 	/**
 	 * Generate and store a new hashed MCP bearer token, returning the plaintext token once.
@@ -64,6 +71,13 @@ final class McpAuthenticator {
 	}
 
 	/**
+	 * Return true when the current request was authorized through MCP transport.
+	 */
+	public function is_mcp_request(): bool {
+		return $this->mcp_request_active;
+	}
+
+	/**
 	 * Permission callback for WP MCP Adapter HttpTransport.
 	 *
 	 * @param object $request WP_REST_Request instance.
@@ -71,9 +85,16 @@ final class McpAuthenticator {
 	 */
 	public function authenticate_request( object $request ): bool|WP_Error {
 		$this->anonymous_public_session = false;
+		$this->mcp_request_active       = true;
 
 		if ( ! $this->is_mcp_enabled() ) {
 			return $this->deny( 'mcp_disabled', 'MCP server is disabled in plugin settings.', 403 );
+		}
+
+		$user_id   = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+		$client_id = $this->rate_limiter->get_client_identifier( $user_id );
+		if ( ! $this->rate_limiter->check_and_increment( $client_id, 'mcp_transport' ) ) {
+			return $this->deny( 'rate_limit_exceeded', 'Too many MCP requests. Please try again shortly.', 429 );
 		}
 
 		// 1. Check dedicated MCP bearer token (Authorization: Bearer <token> or X-NGW-MCP-Token).

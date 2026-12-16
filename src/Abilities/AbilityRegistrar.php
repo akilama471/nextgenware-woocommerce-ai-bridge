@@ -157,15 +157,25 @@ final class AbilityRegistrar {
 	/**
 	 * Execute a tool by its canonical snake_case name.
 	 *
-	 * @param array<string, mixed> $input Validated input arguments.
+	 * @param array<string, mixed> $input   Validated input arguments.
+	 * @param string               $channel Optional execution channel ('webmcp', 'mcp', 'ability').
 	 * @return array<string, mixed>|WP_Error
 	 */
-	public function execute_tool( string $tool_name, array $input = array() ): mixed {
+	public function execute_tool( string $tool_name, array $input = array(), string $channel = '' ): mixed {
 		$started_at = microtime( true );
 
 		/** @var WooCommerceContext $context */
 		$context     = $this->container->get( WooCommerceContext::class );
 		$customer_id = $context->get_current_user_id();
+		$client_ip   = sanitize_text_field( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+
+		if ( '' === $channel ) {
+			if ( $this->container->has( McpAuthenticator::class ) && $this->container->get( McpAuthenticator::class )->is_mcp_request() ) {
+				$channel = 'mcp';
+			} else {
+				$channel = 'ability';
+			}
+		}
 
 		$logger = $this->container->has( AuditLogger::class )
 			? $this->container->get( AuditLogger::class )
@@ -174,9 +184,10 @@ final class AbilityRegistrar {
 		if ( ! $this->check_permission( $tool_name ) ) {
 			$logger->log(
 				array(
-					'channel'    => 'ability',
+					'channel'    => $channel,
 					'tool_name'  => $tool_name,
 					'user_id'    => $customer_id,
+					'ip'         => $client_ip,
 					'status'     => 'denied',
 					'error_code' => 'forbidden',
 				)
@@ -188,13 +199,14 @@ final class AbilityRegistrar {
 			? $this->container->get( RateLimiter::class )
 			: new RateLimiter();
 
-		$client_id = $rate_limiter->get_client_identifier( $customer_id );
+		$client_id = $rate_limiter->get_client_identifier( $customer_id, $client_ip );
 		if ( ! $rate_limiter->check_and_increment( $client_id, 'tools' ) ) {
 			$logger->log(
 				array(
-					'channel'    => 'ability',
+					'channel'    => $channel,
 					'tool_name'  => $tool_name,
 					'user_id'    => $customer_id,
+					'ip'         => $client_ip,
 					'status'     => 'rate_limited',
 					'error_code' => 'rate_limit_exceeded',
 				)
@@ -207,9 +219,10 @@ final class AbilityRegistrar {
 			$duration = (int) round( ( microtime( true ) - $started_at ) * 1000 );
 			$logger->log(
 				array(
-					'channel'     => 'ability',
+					'channel'     => $channel,
 					'tool_name'   => $tool_name,
 					'user_id'     => $customer_id,
+					'ip'          => $client_ip,
 					'status'      => 'success',
 					'duration_ms' => $duration,
 					'context'     => $input,
@@ -220,9 +233,10 @@ final class AbilityRegistrar {
 			$duration = (int) round( ( microtime( true ) - $started_at ) * 1000 );
 			$logger->log(
 				array(
-					'channel'     => 'ability',
+					'channel'     => $channel,
 					'tool_name'   => $tool_name,
 					'user_id'     => $customer_id,
+					'ip'          => $client_ip,
 					'status'      => 'error',
 					'error_code'  => $e->get_error_code(),
 					'duration_ms' => $duration,

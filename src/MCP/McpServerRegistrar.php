@@ -25,9 +25,11 @@ final class McpServerRegistrar {
 	public const SERVER_ROUTE           = 'mcp';
 
 	private McpAuthenticator $authenticator;
+	private ?AbilityRegistrar $ability_registrar;
 
-	public function __construct( McpAuthenticator $authenticator ) {
-		$this->authenticator = $authenticator;
+	public function __construct( McpAuthenticator $authenticator, ?AbilityRegistrar $ability_registrar = null ) {
+		$this->authenticator     = $authenticator;
+		$this->ability_registrar = $ability_registrar;
 	}
 
 	/**
@@ -40,11 +42,51 @@ final class McpServerRegistrar {
 
 		// Prevent the adapter from exposing a default unauthenticated server bypassing McpAuthenticator.
 		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
+		add_filter( 'mcp_adapter_tools_list', array( $this, 'filter_tools_list' ), 10, 2 );
 
 		// Ensure the bundled MCP Adapter singleton is initialized on rest_api_init / WP-CLI.
 		McpAdapter::instance();
 
 		add_action( 'mcp_adapter_init', array( $this, 'register_server' ) );
+	}
+
+	/**
+	 * Filter MCP tools/list output so unauthenticated/restricted callers only see permitted tools.
+	 *
+	 * @param array<int, mixed> $tools  Tool records from McpServer.
+	 * @param object|null       $server McpServer instance.
+	 * @return array<int, mixed>
+	 */
+	public function filter_tools_list( array $tools, ?object $server = null ): array {
+		if ( null === $this->ability_registrar ) {
+			return $tools;
+		}
+
+		if ( null !== $server && method_exists( $server, 'get_server_id' ) && self::SERVER_ID !== $server->get_server_id() ) {
+			return $tools;
+		}
+
+		$filtered = array();
+		foreach ( $tools as $tool ) {
+			$raw_name = '';
+			if ( is_object( $tool ) && method_exists( $tool, 'getName' ) ) {
+				$raw_name = (string) $tool->getName();
+			} elseif ( is_array( $tool ) && isset( $tool['name'] ) ) {
+				$raw_name = (string) $tool['name'];
+			}
+
+			$normalized = str_replace(
+				array( ToolCatalog::ABILITY_NAMESPACE . '/', ToolCatalog::ABILITY_NAMESPACE . '-', '-' ),
+				array( '', '', '_' ),
+				$raw_name
+			);
+
+			if ( '' !== $normalized && $this->ability_registrar->check_permission( $normalized ) ) {
+				$filtered[] = $tool;
+			}
+		}
+
+		return $filtered;
 	}
 
 	/**

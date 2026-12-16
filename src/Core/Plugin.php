@@ -102,6 +102,16 @@ final class Plugin {
 		$webmcp_loader = $this->container->get( WebMcpLoader::class );
 		$webmcp_loader->register_hooks();
 
+		add_action(
+			'ngw_wc_ai_prune_logs',
+			function (): void {
+				$this->container->get( AuditLogger::class )->prune_old_logs( 30 );
+			}
+		);
+		add_action( 'update_option_blogname', array( StoreService::class, 'invalidate_cache' ) );
+		add_action( 'update_option_woocommerce_currency', array( StoreService::class, 'invalidate_cache' ) );
+		add_action( 'save_post_page', array( StoreService::class, 'invalidate_cache' ) );
+
 		if ( function_exists( 'is_admin' ) && is_admin() ) {
 			/** @var AdminController $admin_controller */
 			$admin_controller = $this->container->get( AdminController::class );
@@ -210,17 +220,21 @@ final class Plugin {
 		);
 		$this->container->singleton(
 			McpAuthenticator::class,
-			static fn(): McpAuthenticator => new McpAuthenticator()
+			static fn( Container $c ): McpAuthenticator => new McpAuthenticator( $c->get( RateLimiter::class ) )
 		);
 		$this->container->singleton(
 			McpServerRegistrar::class,
-			static fn( Container $c ): McpServerRegistrar => new McpServerRegistrar( $c->get( McpAuthenticator::class ) )
+			static fn( Container $c ): McpServerRegistrar => new McpServerRegistrar(
+				$c->get( McpAuthenticator::class ),
+				$c->get( AbilityRegistrar::class )
+			)
 		);
 		$this->container->singleton(
 			WebMcpController::class,
 			static fn( Container $c ): WebMcpController => new WebMcpController(
 				$c->get( AbilityRegistrar::class ),
-				$c->get( PermissionPolicy::class )
+				$c->get( PermissionPolicy::class ),
+				$c->get( RateLimiter::class )
 			)
 		);
 		$this->container->singleton(

@@ -37,6 +37,8 @@ final class ProductServiceTest extends TestCase {
 		$this->assertCount( 1, $result['items'] );
 		$this->assertSame( 10, $result['items'][0]['id'] );
 		$this->assertSame( 'Gaming Mouse', $result['items'][0]['name'] );
+		$this->assertSame( 1, $result['total'] );
+		$this->assertSame( 1, $result['total_pages'] );
 	}
 
 	public function test_search_products_rejects_invalid_price_range(): void {

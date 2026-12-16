@@ -65,6 +65,7 @@ final class CheckoutServiceTest extends TestCase {
 		$this->assertSame( 'pending', $order['status'] );
 		$this->assertSame( '25.00', $order['total'] );
 		$this->assertFalse( $order['payment_processed'] );
+		$this->assertTrue( $context->get_cart()->emptied );
 	}
 
 	public function test_create_checkout_blocks_payment_processing_fields(): void {
@@ -83,8 +84,10 @@ final class CheckoutServiceTest extends TestCase {
 
 	private function make_checkout_context( array $cart_items ): WooCommerceContext {
 		$cart = new class( $cart_items ) {
+			public bool $emptied = false;
 			public function __construct( private array $items ) {}
 			public function get_cart(): array { return $this->items; }
+			public function empty_cart(): void { $this->emptied = true; $this->items = array(); }
 			public function needs_shipping(): bool { return false; }
 			public function needs_payment(): bool { return true; }
 			public function calculate_totals(): void {}

@@ -13,6 +13,9 @@ namespace Nextgenware\WooCommerceAiBridge\Services;
  * Provides public store metadata, shipping policy, and return/refund policy.
  */
 final class StoreService {
+	private const CACHE_GROUP = 'ngw_wc_ai_store';
+	private const CACHE_TTL   = 600;
+
 	private WooCommerceContext $context;
 
 	public function __construct( WooCommerceContext $context ) {
@@ -20,12 +23,17 @@ final class StoreService {
 	}
 
 	/**
-	 * Return general store information.
+	 * Return general store information (object-cached via Redis/Memcached when active).
 	 *
 	 * @return array<string, mixed>
 	 */
 	public function get_store_info(): array {
-		return array(
+		$cached = $this->cache_get( 'store_info' );
+		if ( null !== $cached ) {
+			return $cached;
+		}
+
+		$data = array(
 			'name'            => (string) $this->context->get_option( 'blogname', '' ),
 			'description'     => (string) $this->context->get_option( 'blogdescription', '' ),
 			'url'             => function_exists( 'home_url' ) ? (string) home_url( '/' ) : '',
@@ -35,6 +43,41 @@ final class StoreService {
 			'coupons_enabled' => 'yes' === $this->context->get_option( 'woocommerce_enable_coupons', 'yes' ),
 			'taxes_enabled'   => 'yes' === $this->context->get_option( 'woocommerce_calc_taxes', 'no' ),
 		);
+
+		$this->cache_set( 'store_info', $data );
+		return $data;
+	}
+
+	/**
+	 * Invalidate cached store metadata and policies.
+	 */
+	public static function invalidate_cache(): void {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( 'store_info', self::CACHE_GROUP );
+			wp_cache_delete( 'shipping_policy', self::CACHE_GROUP );
+			wp_cache_delete( 'return_policy', self::CACHE_GROUP );
+		}
+	}
+
+	/**
+	 * @return array<string, mixed>|null
+	 */
+	private function cache_get( string $key ): ?array {
+		if ( ! function_exists( 'wp_cache_get' ) ) {
+			return null;
+		}
+		$found = false;
+		$value = wp_cache_get( $key, self::CACHE_GROUP, false, $found );
+		return ( $found && is_array( $value ) ) ? $value : null;
+	}
+
+	/**
+	 * @param array<string, mixed> $value
+	 */
+	private function cache_set( string $key, array $value ): void {
+		if ( function_exists( 'wp_cache_set' ) ) {
+			wp_cache_set( $key, $value, self::CACHE_GROUP, self::CACHE_TTL );
+		}
 	}
 
 	/**

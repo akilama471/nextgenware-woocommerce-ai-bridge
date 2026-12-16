@@ -13,6 +13,7 @@ use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
 use Nextgenware\WooCommerceAiBridge\Abilities\ToolCatalog;
 use Nextgenware\WooCommerceAiBridge\Core\Activator;
 use Nextgenware\WooCommerceAiBridge\Security\PermissionPolicy;
+use Nextgenware\WooCommerceAiBridge\Security\RateLimiter;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -27,10 +28,16 @@ final class WebMcpController {
 
 	private AbilityRegistrar $ability_registrar;
 	private PermissionPolicy $permission_policy;
+	private RateLimiter $rate_limiter;
 
-	public function __construct( AbilityRegistrar $ability_registrar, ?PermissionPolicy $permission_policy = null ) {
+	public function __construct(
+		AbilityRegistrar $ability_registrar,
+		?PermissionPolicy $permission_policy = null,
+		?RateLimiter $rate_limiter = null
+	) {
 		$this->ability_registrar = $ability_registrar;
 		$this->permission_policy = $permission_policy ?? new PermissionPolicy();
+		$this->rate_limiter      = $rate_limiter ?? new RateLimiter();
 	}
 
 	/**
@@ -87,6 +94,12 @@ final class WebMcpController {
 	public function check_list_permission(): mixed {
 		if ( ! $this->is_webmcp_enabled() ) {
 			return $this->make_error( 'webmcp_disabled', 'WebMCP is disabled in plugin settings.', 403 );
+		}
+
+		$user_id   = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+		$client_id = $this->rate_limiter->get_client_identifier( $user_id );
+		if ( ! $this->rate_limiter->check_and_increment( $client_id, 'webmcp_list' ) ) {
+			return $this->make_error( 'rate_limit_exceeded', 'Too many requests. Please try again shortly.', 429 );
 		}
 
 		return true;
@@ -191,7 +204,7 @@ final class WebMcpController {
 			$arguments = rest_sanitize_value_from_schema( $arguments, $schema, 'arguments' );
 		}
 
-		$result = $this->ability_registrar->execute_tool( $tool_name, is_array( $arguments ) ? $arguments : array() );
+		$result = $this->ability_registrar->execute_tool( $tool_name, is_array( $arguments ) ? $arguments : array(), 'webmcp' );
 		if ( is_wp_error( $result ) || ( is_array( $result ) && ! empty( $result['error'] ) ) ) {
 			return $result;
 		}

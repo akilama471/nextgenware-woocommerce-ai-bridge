@@ -60,6 +60,12 @@ final class Activator {
 		}
 
 		update_option( self::OPTION_DB_VERSION, self::SCHEMA_VERSION, false );
+
+		if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_event' ) ) {
+			if ( ! wp_next_scheduled( 'ngw_wc_ai_prune_logs' ) ) {
+				wp_schedule_event( time() + 3600, 'daily', 'ngw_wc_ai_prune_logs' );
+			}
+		}
 	}
 
 	/**

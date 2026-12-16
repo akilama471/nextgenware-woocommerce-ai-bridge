@@ -166,6 +166,25 @@ class AuditLogger {
 	}
 
 	/**
+	 * Delete audit log entries older than the given number of days.
+	 */
+	public function prune_old_logs( int $days = 30 ): int {
+		$days = max( 1, $days );
+
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'prepare' ) ) {
+			return 0;
+		}
+
+		$table  = $wpdb->prefix . self::TABLE_SUFFIX;
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( $days * 86400 ) );
+		$sql    = $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s", $cutoff );
+		$result = $wpdb->query( $sql );
+
+		return is_int( $result ) ? $result : 0;
+	}
+
+	/**
 	 * Recursively redact sensitive keys from log context arrays.
 	 *
 	 * @param array<string, mixed> $data Input context.

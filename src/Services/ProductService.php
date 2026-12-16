@@ -74,6 +74,13 @@ final class ProductService {
 			throw new ServiceException( 'invalid_price_filter', 'min_price cannot exceed max_price.', 400 );
 		}
 
+		$has_price_filter = ( null !== $min_price || null !== $max_price );
+		if ( $has_price_filter ) {
+			$args['limit']    = -1;
+			$args['page']     = 1;
+			$args['paginate'] = false;
+		}
+
 		$result = $this->context->get_products( $args );
 
 		// Handle both paginated object { products, total, max_num_pages } and plain array.
@@ -87,7 +94,7 @@ final class ProductService {
 			$total_pages  = 1;
 		}
 
-		$items = array();
+		$matched = array();
 		foreach ( $raw_products as $product ) {
 			if ( ! is_object( $product ) ) {
 				continue;
@@ -99,7 +106,15 @@ final class ProductService {
 			if ( null !== $max_price && $price > $max_price ) {
 				continue;
 			}
-			$items[] = $this->format_product_summary( $product );
+			$matched[] = $this->format_product_summary( $product );
+		}
+
+		if ( $has_price_filter ) {
+			$total       = count( $matched );
+			$total_pages = max( 1, (int) ceil( $total / $per_page ) );
+			$items       = array_slice( $matched, ( $page - 1 ) * $per_page, $per_page );
+		} else {
+			$items = $matched;
 		}
 
 		return array(
@@ -142,9 +157,15 @@ final class ProductService {
 		$attributes = array();
 		foreach ( (array) $product->get_attributes() as $attr_key => $attribute ) {
 			if ( is_object( $attribute ) && method_exists( $attribute, 'get_name' ) ) {
+				$attr_name = (string) $attribute->get_name();
+				if ( method_exists( $attribute, 'is_taxonomy' ) && $attribute->is_taxonomy() && function_exists( 'wc_get_product_terms' ) ) {
+					$options = array_values( (array) wc_get_product_terms( $product->get_id(), $attr_name, array( 'fields' => 'names' ) ) );
+				} else {
+					$options = method_exists( $attribute, 'get_options' ) ? array_values( (array) $attribute->get_options() ) : array();
+				}
 				$attributes[] = array(
-					'name'      => (string) $attribute->get_name(),
-					'options'   => method_exists( $attribute, 'get_options' ) ? array_values( (array) $attribute->get_options() ) : array(),
+					'name'      => $attr_name,
+					'options'   => $options,
 					'variation' => method_exists( $attribute, 'get_variation' ) ? (bool) $attribute->get_variation() : false,
 				);
 			} else {
