@@ -34,6 +34,11 @@ class AuditLogger {
 		'cvv',
 		'cvc',
 		'order_key',
+		'nonce',
+		'x-wp-nonce',
+		'x-ngw-mcp-token',
+		'user_pass',
+		'idempotency_key',
 	);
 
 	/**

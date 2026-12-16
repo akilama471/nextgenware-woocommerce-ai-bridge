@@ -38,6 +38,9 @@ final class McpServerRegistrar {
 			return;
 		}
 
+		// Prevent the adapter from exposing a default unauthenticated server bypassing McpAuthenticator.
+		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
+
 		// Ensure the bundled MCP Adapter singleton is initialized on rest_api_init / WP-CLI.
 		McpAdapter::instance();
 

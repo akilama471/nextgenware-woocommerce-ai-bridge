@@ -172,7 +172,9 @@ final class SecurityHardeningTest extends TestCase {
 						'email'      => 'ada@example.com',
 						'phone'      => '+94771234567',
 					),
-					'token'          => 'secret-bearer-token',
+					'token'           => 'secret-bearer-token',
+					'nonce'           => 'wp-nonce-123',
+					'idempotency_key' => 'idem-secret-xyz',
 				),
 			)
 		);
@@ -182,6 +184,24 @@ final class SecurityHardeningTest extends TestCase {
 		$this->assertStringNotContainsString( 'ada@example.com', $logs[0]['summary'] );
 		$this->assertStringNotContainsString( '+94771234567', $logs[0]['summary'] );
 		$this->assertStringNotContainsString( 'secret-bearer-token', $logs[0]['summary'] );
+		$this->assertStringNotContainsString( 'wp-nonce-123', $logs[0]['summary'] );
+		$this->assertStringNotContainsString( 'idem-secret-xyz', $logs[0]['summary'] );
 		$this->assertStringContainsString( '[REDACTED]', $logs[0]['summary'] );
+	}
+
+	public function test_idempotency_keys_are_scoped_per_customer(): void {
+		$ctx1 = $this->createMock( WooCommerceContext::class );
+		$ctx1->method( 'get_current_user_id' )->willReturn( 10 );
+
+		$ctx2 = $this->createMock( WooCommerceContext::class );
+		$ctx2->method( 'get_current_user_id' )->willReturn( 20 );
+
+		$mgr1 = new IdempotencyManager( $ctx1 );
+		$mgr2 = new IdempotencyManager( $ctx2 );
+
+		$mgr1->record_order( 'shared-key', array( 'order_id' => 101 ) );
+
+		$this->assertNotNull( $mgr1->find_existing_order( 'shared-key' ) );
+		$this->assertNull( $mgr2->find_existing_order( 'shared-key' ) );
 	}
 }

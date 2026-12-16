@@ -12,6 +12,7 @@ namespace Nextgenware\WooCommerceAiBridge\REST;
 use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
 use Nextgenware\WooCommerceAiBridge\Abilities\ToolCatalog;
 use Nextgenware\WooCommerceAiBridge\Core\Activator;
+use Nextgenware\WooCommerceAiBridge\Security\PermissionPolicy;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -25,9 +26,11 @@ final class WebMcpController {
 	public const REST_BASE      = 'webmcp';
 
 	private AbilityRegistrar $ability_registrar;
+	private PermissionPolicy $permission_policy;
 
-	public function __construct( AbilityRegistrar $ability_registrar ) {
+	public function __construct( AbilityRegistrar $ability_registrar, ?PermissionPolicy $permission_policy = null ) {
 		$this->ability_registrar = $ability_registrar;
+		$this->permission_policy = $permission_policy ?? new PermissionPolicy();
 	}
 
 	/**
@@ -111,12 +114,12 @@ final class WebMcpController {
 			return $this->make_error( 'forbidden', 'You do not have permission to execute this tool.', 403 );
 		}
 
-		$definition  = $tools[ $tool_name ];
-		$is_readonly = (bool) ( $definition['annotations']['readonly'] ?? true );
-		$is_customer = 'customer' === ( $definition['access'] ?? 'public' );
+		$definition      = $tools[ $tool_name ];
+		$is_readonly     = (bool) ( $definition['annotations']['readonly'] ?? true );
+		$effective_level = $this->permission_policy->get_tool_level( $tool_name );
 
-		// Enforce WP REST nonce on state-changing or customer-scoped browser requests.
-		if ( ! $is_readonly || $is_customer ) {
+		// Enforce WP REST nonce on state-changing or non-public browser requests (including admin overrides).
+		if ( ! $is_readonly || PermissionPolicy::LEVEL_PUBLIC !== $effective_level ) {
 			$nonce = method_exists( $request, 'get_header' ) ? (string) $request->get_header( 'X-WP-Nonce' ) : '';
 			if ( '' === $nonce || ! function_exists( 'wp_verify_nonce' ) || ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
 				return $this->make_error( 'rest_forbidden', 'Valid X-WP-Nonce header is required.', 403 );

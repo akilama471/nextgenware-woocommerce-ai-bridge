@@ -25,17 +25,34 @@ final class IdempotencyManager {
 	}
 
 	/**
-	 * Look up an existing order summary for an idempotency key.
+	 * Compute a caller-scoped idempotency hash to prevent cross-customer collisions.
+	 */
+	public function get_scoped_key( string $idempotency_key ): string {
+		$key = sanitize_text_field( trim( $idempotency_key ) );
+		if ( '' === $key ) {
+			return '';
+		}
+
+		$user_id = $this->context->get_current_user_id();
+		$scope   = $user_id > 0
+			? 'user:' . $user_id
+			: 'guest:' . hash( 'sha256', (string) ( $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0' ) );
+
+		return hash( 'sha256', $scope . '|' . $key );
+	}
+
+	/**
+	 * Look up an existing order summary for a caller-scoped idempotency key.
 	 *
 	 * @return array<string, mixed>|null
 	 */
 	public function find_existing_order( string $idempotency_key ): ?array {
-		$key = sanitize_text_field( trim( $idempotency_key ) );
-		if ( '' === $key ) {
+		$scoped_key = $this->get_scoped_key( $idempotency_key );
+		if ( '' === $scoped_key ) {
 			return null;
 		}
 
-		$transient_key = self::TRANSIENT_PREFIX . md5( $key );
+		$transient_key = self::TRANSIENT_PREFIX . $scoped_key;
 		if ( function_exists( 'get_transient' ) ) {
 			$cached = get_transient( $transient_key );
 			if ( is_array( $cached ) && ! empty( $cached['order_id'] ) ) {
@@ -48,7 +65,7 @@ final class IdempotencyManager {
 			array(
 				'limit'      => 1,
 				'meta_key'   => '_ngw_wc_ai_idempotency_key',
-				'meta_value' => $key,
+				'meta_value' => $scoped_key,
 			)
 		);
 
@@ -70,19 +87,19 @@ final class IdempotencyManager {
 	}
 
 	/**
-	 * Cache a created order summary under its idempotency key.
+	 * Cache a created order summary under its caller-scoped idempotency key.
 	 *
 	 * @param array<string, mixed> $order_summary Order summary returned by CheckoutService.
 	 */
 	public function record_order( string $idempotency_key, array $order_summary ): void {
-		$key = sanitize_text_field( trim( $idempotency_key ) );
-		if ( '' === $key || empty( $order_summary['order_id'] ) ) {
+		$scoped_key = $this->get_scoped_key( $idempotency_key );
+		if ( '' === $scoped_key || empty( $order_summary['order_id'] ) ) {
 			return;
 		}
 
 		if ( function_exists( 'set_transient' ) ) {
 			set_transient(
-				self::TRANSIENT_PREFIX . md5( $key ),
+				self::TRANSIENT_PREFIX . $scoped_key,
 				array_merge( $order_summary, array( 'deduplicated' => true ) ),
 				self::TTL_SECONDS
 			);

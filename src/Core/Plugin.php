@@ -218,7 +218,10 @@ final class Plugin {
 		);
 		$this->container->singleton(
 			WebMcpController::class,
-			static fn( Container $c ): WebMcpController => new WebMcpController( $c->get( AbilityRegistrar::class ) )
+			static fn( Container $c ): WebMcpController => new WebMcpController(
+				$c->get( AbilityRegistrar::class ),
+				$c->get( PermissionPolicy::class )
+			)
 		);
 		$this->container->singleton(
 			WebMcpLoader::class,

@@ -276,7 +276,7 @@ final class CheckoutService {
 		}
 
 		if ( '' !== $idempotency_key && method_exists( $order, 'update_meta_data' ) ) {
-			$order->update_meta_data( '_ngw_wc_ai_idempotency_key', $idempotency_key );
+			$order->update_meta_data( '_ngw_wc_ai_idempotency_key', $this->idempotency->get_scoped_key( $idempotency_key ) );
 			$order->save();
 		}
 

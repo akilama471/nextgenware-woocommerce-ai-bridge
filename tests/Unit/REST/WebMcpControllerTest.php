@@ -13,6 +13,7 @@ use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
 use Nextgenware\WooCommerceAiBridge\Core\Activator;
 use Nextgenware\WooCommerceAiBridge\Core\Container;
 use Nextgenware\WooCommerceAiBridge\REST\WebMcpController;
+use Nextgenware\WooCommerceAiBridge\Security\PermissionPolicy;
 use Nextgenware\WooCommerceAiBridge\Services\StoreService;
 use Nextgenware\WooCommerceAiBridge\Services\WooCommerceContext;
 use PHPUnit\Framework\TestCase;
@@ -60,6 +61,26 @@ final class WebMcpControllerTest extends TestCase {
 		// State-changing cart tool without nonce is rejected.
 		$mutation_req = $this->make_request( array( 'tool' => 'add_to_cart' ) );
 		$denied       = $controller->check_execute_permission( $mutation_req );
+		$this->assertIsArray( $denied );
+		$this->assertTrue( $denied['error'] );
+		$this->assertSame( 'rest_forbidden', $denied['code'] );
+	}
+
+	public function test_check_execute_permission_enforces_nonce_when_overridden_to_customer(): void {
+		$GLOBALS['ngw_test_wp_state']['options'][ PermissionPolicy::OPTION_TOOL_PERMISSIONS ] = array(
+			'search_products' => PermissionPolicy::LEVEL_CUSTOMER,
+		);
+
+		$context = $this->createMock( WooCommerceContext::class );
+		$context->method( 'get_current_user_id' )->willReturn( 5 );
+
+		$container = new Container();
+		$container->instance( WooCommerceContext::class, $context );
+
+		$controller = new WebMcpController( new AbilityRegistrar( $container ), new PermissionPolicy() );
+		$req        = $this->make_request( array( 'tool' => 'search_products' ) );
+		$denied     = $controller->check_execute_permission( $req );
+
 		$this->assertIsArray( $denied );
 		$this->assertTrue( $denied['error'] );
 		$this->assertSame( 'rest_forbidden', $denied['code'] );
