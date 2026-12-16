@@ -13,11 +13,14 @@
  * @param {Navigator|undefined} nav
  * @returns {{ registerTool: Function }|null}
  */
-export function detectModelContext(
-	doc = typeof document !== 'undefined' ? document : undefined,
-	nav = typeof navigator !== 'undefined' ? navigator : undefined
-) {
-	const candidate = doc?.modelContext || nav?.modelContext || null;
+export function detectModelContext(doc, nav) {
+	const candidate =
+		arguments.length === 0
+			? (typeof document !== 'undefined' && document.modelContext) ||
+				(typeof navigator !== 'undefined' && navigator.modelContext) ||
+				null
+			: doc?.modelContext || nav?.modelContext || null;
+
 	if (!candidate || typeof candidate.registerTool !== 'function') {
 		return null;
 	}
@@ -76,7 +79,10 @@ export async function executeRestTool(
  * @returns {Promise<{ supported: boolean, registered: string[] }>}
  */
 export async function registerWebMcpTools(config, deps = {}) {
-	const modelContext = detectModelContext(deps.doc, deps.nav);
+	const modelContext =
+		deps.doc !== undefined || deps.nav !== undefined
+			? detectModelContext(deps.doc, deps.nav)
+			: detectModelContext();
 	if (!modelContext) {
 		return { supported: false, registered: [] };
 	}
@@ -95,6 +101,9 @@ export async function registerWebMcpTools(config, deps = {}) {
 	});
 
 	if (!listResponse.ok) {
+		if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+			console.warn(`[WebMCP] Failed to load tools (${listResponse.status}).`);
+		}
 		return { supported: true, registered: [] };
 	}
 
@@ -107,15 +116,27 @@ export async function registerWebMcpTools(config, deps = {}) {
 			continue;
 		}
 
-		modelContext.registerTool({
-			name: tool.name,
-			description: tool.description || '',
-			inputSchema: tool.inputSchema,
-			annotations: tool.annotations || undefined,
-			execute: (args) => executeRestTool(config.executeBaseUrl, config.nonce || '', tool.name, args, fetchFn),
-		});
+		const annotations = tool.annotations
+			? {
+					readOnlyHint: Boolean(tool.annotations.readOnlyHint ?? tool.annotations.readonly),
+				}
+			: undefined;
 
-		registered.push(tool.name);
+		try {
+			await modelContext.registerTool({
+				name: tool.name,
+				description: tool.description || '',
+				inputSchema: tool.inputSchema,
+				annotations,
+				execute: (args) => executeRestTool(config.executeBaseUrl, config.nonce || '', tool.name, args, fetchFn),
+			});
+
+			registered.push(tool.name);
+		} catch (err) {
+			if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+				console.warn(`[WebMCP] Failed to register tool "${tool.name}":`, err);
+			}
+		}
 	}
 
 	return { supported: true, registered };
@@ -124,8 +145,10 @@ export async function registerWebMcpTools(config, deps = {}) {
 // Auto-initialize in browser environments when localized config is present.
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.ngwWcAiWebMcp) {
 	const boot = () => {
-		registerWebMcpTools(window.ngwWcAiWebMcp).catch(() => {
-			// Graceful fallback: do not disrupt storefront UX if WebMCP registration fails.
+		registerWebMcpTools(window.ngwWcAiWebMcp).catch((err) => {
+			if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+				console.warn('[WebMCP] Initialization failed:', err);
+			}
 		});
 	};
 
