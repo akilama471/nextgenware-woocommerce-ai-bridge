@@ -23,7 +23,7 @@ final class WebMcpLoader {
 	 */
 	public function register_hooks(): void {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
-		add_filter( 'script_loader_tag', array( $this, 'mark_as_module' ), 10, 3 );
+		add_filter( 'script_loader_tag', array( $this, 'mark_as_module' ), 999, 3 );
 	}
 
 	/**
