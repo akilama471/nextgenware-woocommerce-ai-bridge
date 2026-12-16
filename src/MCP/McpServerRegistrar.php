@@ -1,0 +1,131 @@
+<?php
+/**
+ * WordPress MCP Adapter server registrar.
+ *
+ * @package Nextgenware\WooCommerceAiBridge\MCP
+ */
+
+declare(strict_types=1);
+
+namespace Nextgenware\WooCommerceAiBridge\MCP;
+
+use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
+use Nextgenware\WooCommerceAiBridge\Abilities\ToolCatalog;
+use WP\MCP\Core\McpAdapter;
+use WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler;
+use WP\MCP\Infrastructure\Observability\NullMcpObservabilityHandler;
+use WP\MCP\Transport\HttpTransport;
+
+/**
+ * Registers the dedicated Nextgenware WooCommerce MCP server with WordPress MCP Adapter.
+ */
+final class McpServerRegistrar {
+	public const SERVER_ID              = 'nextgenware-wc-ai-bridge';
+	public const SERVER_ROUTE_NAMESPACE = 'nextgenware-ai/v1';
+	public const SERVER_ROUTE           = 'mcp';
+
+	private McpAuthenticator $authenticator;
+
+	public function __construct( McpAuthenticator $authenticator ) {
+		$this->authenticator = $authenticator;
+	}
+
+	/**
+	 * Initialize MCP Adapter integration and hook server registration.
+	 */
+	public function register_hooks(): void {
+		if ( ! class_exists( McpAdapter::class ) ) {
+			return;
+		}
+
+		// Ensure the bundled MCP Adapter singleton is initialized on rest_api_init / WP-CLI.
+		McpAdapter::instance();
+
+		add_action( 'mcp_adapter_init', array( $this, 'register_server' ) );
+	}
+
+	/**
+	 * Register the WooCommerce AI Bridge MCP server on mcp_adapter_init.
+	 *
+	 * @param McpAdapter $adapter MCP Adapter instance.
+	 */
+	public function register_server( McpAdapter $adapter ): void {
+		if ( ! $this->authenticator->is_mcp_enabled() ) {
+			return;
+		}
+
+		$tools = $this->get_enabled_ability_names();
+		if ( empty( $tools ) ) {
+			return;
+		}
+
+		$config = $this->get_server_config( $tools );
+
+		$adapter->create_server(
+			$config['server_id'],
+			$config['route_namespace'],
+			$config['route'],
+			$config['name'],
+			$config['description'],
+			$config['version'],
+			$config['transports'],
+			$config['error_handler'],
+			$config['observability_handler'],
+			$config['tools'],
+			$config['resources'],
+			$config['prompts'],
+			$config['permission_callback']
+		);
+	}
+
+	/**
+	 * Return the MCP server configuration array.
+	 *
+	 * @param list<string>|null $tools Optional precomputed ability list.
+	 * @return array<string, mixed>
+	 */
+	public function get_server_config( ?array $tools = null ): array {
+		$version = defined( 'NGW_WC_AI_VERSION' ) ? (string) NGW_WC_AI_VERSION : '1.0.0';
+
+		return array(
+			'server_id'             => self::SERVER_ID,
+			'route_namespace'       => self::SERVER_ROUTE_NAMESPACE,
+			'route'                 => self::SERVER_ROUTE,
+			'name'                  => __( 'Nextgenware WooCommerce AI Bridge', 'nextgenware-woocommerce-ai-bridge' ),
+			'description'           => __( 'Least-privilege MCP server exposing WooCommerce catalog, inventory, cart, checkout, order, and store tools.', 'nextgenware-woocommerce-ai-bridge' ),
+			'version'               => $version,
+			'transports'            => array( HttpTransport::class ),
+			'error_handler'         => ErrorLogMcpErrorHandler::class,
+			'observability_handler' => NullMcpObservabilityHandler::class,
+			'tools'                 => $tools ?? $this->get_enabled_ability_names(),
+			'resources'             => array(),
+			'prompts'               => array(),
+			'permission_callback'   => array( $this->authenticator, 'authenticate_request' ),
+		);
+	}
+
+	/**
+	 * Return all enabled WordPress ability names from ToolCatalog.
+	 *
+	 * @return list<string>
+	 */
+	public function get_enabled_ability_names(): array {
+		$disabled = function_exists( 'get_option' )
+			? get_option( AbilityRegistrar::OPTION_DISABLED_TOOLS, array() )
+			: array();
+
+		if ( ! is_array( $disabled ) ) {
+			$disabled = array();
+		}
+
+		$abilities = array();
+		foreach ( array_keys( ToolCatalog::all() ) as $tool_name ) {
+			if ( in_array( $tool_name, $disabled, true ) ) {
+				continue;
+			}
+			$abilities[] = ToolCatalog::to_ability_name( $tool_name );
+		}
+
+		return $abilities;
+	}
+}
