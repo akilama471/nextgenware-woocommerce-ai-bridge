@@ -1,0 +1,34 @@
+{
+    "name": "nextgenware/woocommerce-ai-bridge",
+    "description": "Production-ready WooCommerce AI Bridge supporting WebMCP, MCP, WordPress Abilities API, WooCommerce Store API, and WooCommerce CRUD API.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "wordpress/mcp-adapter": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Nextgenware\\WooCommerceAiBridge\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Nextgenware\\WooCommerceAiBridge\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": {
+            "automattic/jetpack-autoloader": true
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "php -l nextgenware-woocommerce-ai-bridge.php && php -l uninstall.php"
+    }
+}

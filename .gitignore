@@ -1,0 +1,7 @@
+# Ignore Composer dependencies and test caches
+/vendor/
+/node_modules/
+/test-results/
+/playwright-report/
+/.phpunit.cache/
+.phpunit.result.cache
