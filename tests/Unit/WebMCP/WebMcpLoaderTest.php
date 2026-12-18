@@ -46,16 +46,4 @@ final class WebMcpLoaderTest extends TestCase {
 		$untouched = $loader->mark_as_module( '<script src="other.js"></script>', 'other-handle', 'https://example.com/other.js' );
 		$this->assertSame( '<script src="other.js"></script>', $untouched );
 	}
-
-	public function test_print_discovery_links_outputs_manifest_when_enabled(): void {
-		$GLOBALS['ngw_test_wp_state']['options'][ Activator::OPTION_SETTINGS ] = array( 'webmcp_enabled' => true );
-		$loader = new WebMcpLoader();
-
-		ob_start();
-		$loader->print_discovery_links();
-		$output = (string) ob_get_clean();
-
-		$this->assertStringContainsString( 'rel="webmcp-manifest"', $output );
-		$this->assertStringContainsString( 'nextgenware-ai/v1/webmcp/tools', $output );
-	}
 }

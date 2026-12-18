@@ -11,6 +11,7 @@ namespace Nextgenware\WooCommerceAiBridge\Core;
 
 use Nextgenware\WooCommerceAiBridge\Abilities\AbilityRegistrar;
 use Nextgenware\WooCommerceAiBridge\Admin\AdminController;
+use Nextgenware\WooCommerceAiBridge\Discovery\AgentDiscovery;
 use Nextgenware\WooCommerceAiBridge\Logging\AuditLogger;
 use Nextgenware\WooCommerceAiBridge\MCP\McpAuthenticator;
 use Nextgenware\WooCommerceAiBridge\MCP\McpServerRegistrar;
@@ -101,6 +102,10 @@ final class Plugin {
 		/** @var WebMcpLoader $webmcp_loader */
 		$webmcp_loader = $this->container->get( WebMcpLoader::class );
 		$webmcp_loader->register_hooks();
+
+		/** @var AgentDiscovery $agent_discovery */
+		$agent_discovery = $this->container->get( AgentDiscovery::class );
+		$agent_discovery->register_hooks();
 
 		add_action(
 			'ngw_wc_ai_prune_logs',
@@ -240,6 +245,10 @@ final class Plugin {
 		$this->container->singleton(
 			WebMcpLoader::class,
 			static fn(): WebMcpLoader => new WebMcpLoader()
+		);
+		$this->container->singleton(
+			AgentDiscovery::class,
+			static fn( Container $c ): AgentDiscovery => new AgentDiscovery( $c->get( AbilityRegistrar::class ) )
 		);
 		$this->container->singleton(
 			AdminController::class,

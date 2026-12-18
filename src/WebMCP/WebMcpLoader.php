@@ -23,7 +23,6 @@ final class WebMcpLoader {
 	 */
 	public function register_hooks(): void {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
-		add_action( 'wp_head', array( $this, 'print_discovery_links' ), 1 );
 		add_filter( 'script_loader_tag', array( $this, 'mark_as_module' ), 999, 3 );
 		add_filter( 'litespeed_optimize_js_excludes', array( $this, 'exclude_from_js_optimizer' ) );
 		add_filter( 'rocket_exclude_js', array( $this, 'exclude_from_js_optimizer' ) );
@@ -31,22 +30,6 @@ final class WebMcpLoader {
 		add_filter( 'sgo_js_combine_exclude', array( $this, 'exclude_from_js_optimizer' ) );
 		add_filter( 'sgo_javascript_combine_exclude', array( $this, 'exclude_from_js_optimizer' ) );
 		add_filter( 'autoptimize_filter_js_exclude', array( $this, 'exclude_from_autoptimize' ) );
-	}
-
-	/**
-	 * Print WebMCP discovery link tag in document head when enabled.
-	 */
-	public function print_discovery_links(): void {
-		if ( ! $this->is_enabled() ) {
-			return;
-		}
-
-		if ( function_exists( 'is_admin' ) && is_admin() ) {
-			return;
-		}
-
-		$config = $this->get_client_config();
-		echo '<link rel="webmcp-manifest" href="' . esc_url( $config['toolsUrl'] ) . '" />' . "\n";
 	}
 
 	/**
