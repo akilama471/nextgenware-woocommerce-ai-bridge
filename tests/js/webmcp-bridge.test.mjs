@@ -77,7 +77,49 @@ test('registerWebMcpTools registers tools and executes via same-origin fetch wit
 	assert.equal(registeredTools.length, 1);
 
 	const execResult = await registeredTools[0].execute({ query: 'Laptop' });
+	assert.equal(fetchCalls[0].options.headers, undefined);
 	assert.equal(fetchCalls[1].options.credentials, 'same-origin');
 	assert.equal(fetchCalls[1].options.headers['X-WP-Nonce'], 'nonce-123');
 	assert.match(execResult.content[0].text, /Laptop/);
+});
+
+test('registerWebMcpTools falls back to navigator.modelContext.provideContext', async () => {
+	let providedPayload = null;
+	const nav = {
+		modelContext: {
+			async provideContext(payload) {
+				providedPayload = payload;
+			},
+		},
+	};
+
+	const mockFetch = async () => ({
+		ok: true,
+		async json() {
+			return {
+				tools: [
+					{
+						name: 'get_store_info',
+						description: 'Store info',
+						inputSchema: { type: 'object', properties: {} },
+						annotations: { readonly: true },
+					},
+				],
+			};
+		},
+	});
+
+	const result = await registerWebMcpTools(
+		{
+			toolsUrl: 'https://store.test/wp-json/nextgenware-ai/v1/webmcp/tools',
+			executeBaseUrl: 'https://store.test/wp-json/nextgenware-ai/v1/webmcp/tools',
+			nonce: 'nonce-456',
+		},
+		{ doc: {}, nav, win: {}, fetchFn: mockFetch }
+	);
+
+	assert.equal(result.supported, true);
+	assert.deepEqual(result.registered, ['get_store_info']);
+	assert.equal(providedPayload.tools.length, 1);
+	assert.equal(providedPayload.tools[0].annotations.readOnlyHint, true);
 });

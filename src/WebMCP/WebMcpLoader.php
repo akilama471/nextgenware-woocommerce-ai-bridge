@@ -23,7 +23,30 @@ final class WebMcpLoader {
 	 */
 	public function register_hooks(): void {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+		add_action( 'wp_head', array( $this, 'print_discovery_links' ), 1 );
 		add_filter( 'script_loader_tag', array( $this, 'mark_as_module' ), 999, 3 );
+		add_filter( 'litespeed_optimize_js_excludes', array( $this, 'exclude_from_js_optimizer' ) );
+		add_filter( 'rocket_exclude_js', array( $this, 'exclude_from_js_optimizer' ) );
+		add_filter( 'rocket_exclude_defer_js', array( $this, 'exclude_from_js_optimizer' ) );
+		add_filter( 'sgo_js_combine_exclude', array( $this, 'exclude_from_js_optimizer' ) );
+		add_filter( 'sgo_javascript_combine_exclude', array( $this, 'exclude_from_js_optimizer' ) );
+		add_filter( 'autoptimize_filter_js_exclude', array( $this, 'exclude_from_autoptimize' ) );
+	}
+
+	/**
+	 * Print WebMCP discovery link tag in document head when enabled.
+	 */
+	public function print_discovery_links(): void {
+		if ( ! $this->is_enabled() ) {
+			return;
+		}
+
+		if ( function_exists( 'is_admin' ) && is_admin() ) {
+			return;
+		}
+
+		$config = $this->get_client_config();
+		echo '<link rel="webmcp-manifest" href="' . esc_url( $config['toolsUrl'] ) . '" />' . "\n";
 	}
 
 	/**
@@ -67,33 +90,67 @@ final class WebMcpLoader {
 			return;
 		}
 
+		$script_path = defined( 'NGW_WC_AI_PATH' ) ? NGW_WC_AI_PATH . 'assets/js/webmcp-bridge.js' : '';
+		$version     = ( '' !== $script_path && file_exists( $script_path ) )
+			? NGW_WC_AI_VERSION . '.' . (string) filemtime( $script_path )
+			: NGW_WC_AI_VERSION;
+
 		wp_enqueue_script(
 			self::SCRIPT_HANDLE,
 			NGW_WC_AI_URL . 'assets/js/webmcp-bridge.js',
 			array(),
-			NGW_WC_AI_VERSION,
+			$version,
 			true
 		);
 
-		wp_add_inline_script(
+		wp_localize_script(
 			self::SCRIPT_HANDLE,
-			'window.ngwWcAiWebMcp = ' . wp_json_encode( $this->get_client_config() ) . ';',
-			'before'
+			'ngwWcAiWebMcp',
+			$this->get_client_config()
 		);
 	}
 
 	/**
-	 * Add type="module" to the WebMCP script tag.
+	 * Add type="module" and cache/optimizer exclusion attributes to the WebMCP script tag.
 	 */
 	public function mark_as_module( string $tag, string $handle, string $src ): string {
 		if ( self::SCRIPT_HANDLE !== $handle ) {
 			return $tag;
 		}
 
+		$config = $this->get_client_config();
+
 		return sprintf(
-			'<script type="module" src="%s" id="%s-js"></script>' . "\n",
+			'<script type="module" data-no-optimize="1" data-no-defer="1" data-cfasync="false" data-tools-url="%s" data-execute-base-url="%s" data-nonce="%s" src="%s" id="%s-js"></script>' . "\n",
+			esc_url( $config['toolsUrl'] ),
+			esc_url( $config['executeBaseUrl'] ),
+			esc_attr( $config['nonce'] ),
 			esc_url( $src ),
 			esc_attr( $handle )
 		);
+	}
+
+	/**
+	 * Exclude webmcp-bridge.js from array-based JS minification/deferral plugins.
+	 *
+	 * @param array<int, string>|mixed $excluded Existing excluded script patterns.
+	 * @return array<int, string>
+	 */
+	public function exclude_from_js_optimizer( mixed $excluded ): array {
+		$list   = is_array( $excluded ) ? $excluded : array();
+		$list[] = 'webmcp-bridge.js';
+		$list[] = self::SCRIPT_HANDLE;
+		return array_values( array_unique( $list ) );
+	}
+
+	/**
+	 * Exclude webmcp-bridge.js from Autoptimize comma-separated JS exclusions.
+	 */
+	public function exclude_from_autoptimize( mixed $excluded ): string {
+		$str = is_string( $excluded ) ? trim( $excluded ) : '';
+		if ( false !== strpos( $str, 'webmcp-bridge.js' ) ) {
+			return $str;
+		}
+		return '' === $str ? 'webmcp-bridge.js' : $str . ', webmcp-bridge.js';
 	}
 }

@@ -3,7 +3,7 @@
  * Plugin Name:       Nextgenware WooCommerce AI Bridge
  * Plugin URI:        https://nextgenware.io/
  * Description:       Production-ready WooCommerce AI Bridge supporting WebMCP, MCP, WordPress Abilities API, WooCommerce Store API, and WooCommerce CRUD API.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.9
  * Requires PHP:      8.2
  * Requires Plugins:  woocommerce
@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'NGW_WC_AI_VERSION', '1.0.0' );
+define( 'NGW_WC_AI_VERSION', '1.0.1' );
 define( 'NGW_WC_AI_FILE', __FILE__ );
 define( 'NGW_WC_AI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'NGW_WC_AI_URL', plugin_dir_url( __FILE__ ) );

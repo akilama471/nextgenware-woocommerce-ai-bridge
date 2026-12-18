@@ -31,7 +31,7 @@ final class ActivatorDeactivatorTest extends TestCase {
 
 		$options = $GLOBALS['ngw_test_wp_state']['options'];
 		$this->assertSame( Activator::get_default_settings(), $options[ Activator::OPTION_SETTINGS ] );
-		$this->assertSame( '1.0.0', $options[ Activator::OPTION_VERSION ] );
+		$this->assertSame( '1.0.1', $options[ Activator::OPTION_VERSION ] );
 		$this->assertSame( Activator::SCHEMA_VERSION, $options[ Activator::OPTION_DB_VERSION ] );
 		$this->assertNull( $GLOBALS['ngw_test_wp_state']['died'] );
 	}
