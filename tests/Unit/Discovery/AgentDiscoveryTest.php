@@ -73,4 +73,25 @@ final class AgentDiscoveryTest extends TestCase {
 		$this->assertArrayHasKey( 'webmcp-manifest', $catalog['linkset'][0] );
 		$this->assertArrayHasKey( 'mcp-server-card', $catalog['linkset'][0] );
 	}
+
+	public function test_build_mcp_manifest_includes_tools_with_schemas_and_endpoints(): void {
+		$manifest = $this->discovery->build_mcp_manifest();
+
+		$this->assertSame( '1.0', $manifest['schema_version'] );
+		$this->assertArrayHasKey( 'capabilities', $manifest );
+		$this->assertTrue( $manifest['capabilities']['mcp']['enabled'] );
+		$this->assertTrue( $manifest['capabilities']['webmcp']['enabled'] );
+
+		$by_name = array();
+		foreach ( $manifest['tools'] as $tool ) {
+			$by_name[ $tool['name'] ] = $tool;
+		}
+
+		foreach ( array( 'search_products', 'get_product_categories', 'add_to_cart', 'create_checkout' ) as $required_tool ) {
+			$this->assertArrayHasKey( $required_tool, $by_name );
+			$this->assertArrayHasKey( 'inputSchema', $by_name[ $required_tool ] );
+			$this->assertStringContainsString( "/webmcp/tools/{$required_tool}/execute", $by_name[ $required_tool ]['endpoint'] );
+			$this->assertSame( 'POST', $by_name[ $required_tool ]['method'] );
+		}
+	}
 }

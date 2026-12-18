@@ -70,6 +70,8 @@ final class AgentDiscovery {
 			echo '<link rel="mcp-server-card" href="' . esc_url( $urls['mcp_server_card'] ) . '" type="application/json" />' . "\n";
 		}
 
+		echo '<link rel="mcp-manifest" href="' . esc_url( $urls['mcp_json'] ) . '" type="application/json" />' . "\n";
+
 		echo "<!-- /Nextgenware WooCommerce AI Bridge -->\n\n";
 	}
 
@@ -99,6 +101,8 @@ final class AgentDiscovery {
 		if ( ! empty( $settings['mcp_enabled'] ) ) {
 			$links[] = '<' . $this->escape_url_raw( $urls['mcp_server_card'] ) . '>; rel="mcp-server-card"';
 		}
+
+		$links[] = '<' . $this->escape_url_raw( $urls['mcp_json'] ) . '>; rel="mcp-manifest"';
 
 		$link_header = implode( ', ', $links );
 
@@ -150,6 +154,10 @@ final class AgentDiscovery {
 		$path        = '/' . ltrim( $path, '/' );
 
 		// Support subdirectory WordPress installs by matching the /.well-known/ suffix.
+		if ( preg_match( '#/\.well-known/mcp\.json$#', $path ) ) {
+			$this->send_json_response( $this->build_mcp_manifest(), 'application/json; charset=utf-8' );
+		}
+
 		if ( preg_match( '#/\.well-known/mcp/server-card\.json$#', $path ) ) {
 			$this->send_json_response( $this->build_mcp_server_card(), 'application/json; charset=utf-8' );
 		}
@@ -157,6 +165,68 @@ final class AgentDiscovery {
 		if ( preg_match( '#/\.well-known/api-catalog$#', $path ) ) {
 			$this->send_json_response( $this->build_api_catalog(), 'application/linkset+json; charset=utf-8' );
 		}
+	}
+
+	/**
+	 * Build formal /.well-known/mcp.json capabilities manifest with tool schemas and execution endpoints.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function build_mcp_manifest(): array {
+		$settings       = $this->get_settings();
+		$urls           = $this->get_discovery_urls();
+		$version        = defined( 'NGW_WC_AI_VERSION' ) ? (string) NGW_WC_AI_VERSION : '1.0.2';
+		$site_name      = function_exists( 'get_bloginfo' ) ? (string) get_bloginfo( 'name' ) : 'WooCommerce Store';
+		$disabled_tools = function_exists( 'get_option' )
+			? (array) get_option( AbilityRegistrar::OPTION_DISABLED_TOOLS, array() )
+			: array();
+
+		$tools = array();
+		foreach ( ToolCatalog::all() as $tool_name => $definition ) {
+			if ( in_array( $tool_name, $disabled_tools, true ) ) {
+				continue;
+			}
+
+			$execute_path = WebMcpController::REST_NAMESPACE . '/' . WebMcpController::REST_BASE . '/tools/' . $tool_name . '/execute';
+			$execute_url  = function_exists( 'rest_url' )
+				? (string) rest_url( $execute_path )
+				: '/wp-json/' . $execute_path;
+
+			$tools[] = array(
+				'name'        => $tool_name,
+				'description' => (string) $definition['description'],
+				'inputSchema' => $definition['input_schema'],
+				'annotations' => $definition['annotations'],
+				'endpoint'    => $execute_url,
+				'method'      => 'POST',
+			);
+		}
+
+		return array(
+			'schema_version' => '1.0',
+			'name'           => McpServerRegistrar::SERVER_ID,
+			'title'          => $site_name . ' — WooCommerce AI Bridge',
+			'version'        => $version,
+			'capabilities'   => array(
+				'mcp'    => array(
+					'enabled'         => ! empty( $settings['mcp_enabled'] ),
+					'protocolVersion' => '2025-06-18',
+					'transport'       => 'streamable-http',
+					'endpoint'        => $urls['mcp_endpoint'],
+					'serverCard'      => $urls['mcp_server_card'],
+					'authentication'  => array(
+						'required' => empty( $settings['mcp_allow_public_catalog'] ),
+						'schemes'  => array( 'bearer' ),
+					),
+				),
+				'webmcp' => array(
+					'enabled'      => ! empty( $settings['webmcp_enabled'] ),
+					'manifest'     => $urls['webmcp_manifest'],
+					'toolsCount'   => count( $tools ),
+				),
+			),
+			'tools'          => $tools,
+		);
 	}
 
 	/**
@@ -261,12 +331,14 @@ final class AgentDiscovery {
 
 		$api_catalog     = function_exists( 'home_url' ) ? (string) home_url( '/.well-known/api-catalog' ) : '/.well-known/api-catalog';
 		$mcp_server_card = function_exists( 'home_url' ) ? (string) home_url( '/.well-known/mcp/server-card.json' ) : '/.well-known/mcp/server-card.json';
+		$mcp_json        = function_exists( 'home_url' ) ? (string) home_url( '/.well-known/mcp.json' ) : '/.well-known/mcp.json';
 
 		return array(
 			'webmcp_manifest' => $webmcp_manifest,
 			'mcp_endpoint'    => $mcp_endpoint,
 			'api_catalog'     => $api_catalog,
 			'mcp_server_card' => $mcp_server_card,
+			'mcp_json'        => $mcp_json,
 		);
 	}
 

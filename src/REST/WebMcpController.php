@@ -154,11 +154,18 @@ final class WebMcpController {
 				continue;
 			}
 
+			$execute_path = self::REST_NAMESPACE . '/' . self::REST_BASE . '/tools/' . $tool_name . '/execute';
+			$execute_url  = function_exists( 'rest_url' )
+				? (string) rest_url( $execute_path )
+				: '/wp-json/' . $execute_path;
+
 			$items[] = array(
 				'name'        => $tool_name,
 				'description' => $definition['description'],
 				'inputSchema' => $definition['input_schema'],
 				'annotations' => $definition['annotations'],
+				'endpoint'    => $execute_url,
+				'method'      => 'POST',
 			);
 		}
 

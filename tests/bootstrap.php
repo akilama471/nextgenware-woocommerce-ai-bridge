@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'NGW_WC_AI_VERSION' ) ) {
-	define( 'NGW_WC_AI_VERSION', '1.0.1' );
+	define( 'NGW_WC_AI_VERSION', '1.0.2' );
 }
 
 if ( ! defined( 'NGW_WC_AI_BASENAME' ) ) {
